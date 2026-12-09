@@ -27,6 +27,7 @@ public class GridManager : MonoBehaviour
 
     // Kirmizi Kapi: 5. dalgaya kadar sonuk, 4. dalga bitince yanip soner, sonra tam parlak
     private Renderer redGateRenderer;
+    private ArcticGate redGateVisual;
     private Light redGateLight;
     private bool redGateActive = false;
 
@@ -106,11 +107,6 @@ public class GridManager : MonoBehaviour
                 GridCell gridCell = cellObj.AddComponent<GridCell>();
                 gridCell.Initialize(x, y, type, cellColor);
 
-                if (type == CellType.PathA || type == CellType.PathB || type == CellType.CommonPath)
-                {
-                    AddPathIndicator(cellObj, type);
-                }
-
                 if (type == CellType.IceRock)
                 {
                     AddIceRockDetail(cellObj);
@@ -120,7 +116,13 @@ public class GridManager : MonoBehaviour
             }
         }
 
+        if (ArcticTerrain.Create(transform, gridMatrix) == null)
+        {
+            foreach (GridCell cell in gridMatrix) cell.UseFallbackSurface();
+        }
+
         SpawnSpecialLandmarks();
+        ArcticEnvironment.Create(transform, width, height, portalTransform, redGateTransform, coreTransform);
         BuildWaypoints();
         ApplySpawnProtection();
 
@@ -145,30 +147,6 @@ public class GridManager : MonoBehaviour
         }
     }
 
-    void AddPathIndicator(GameObject parentCell, CellType type)
-    {
-        GameObject indicator = GameObject.CreatePrimitive(PrimitiveType.Quad);
-        indicator.name = "DirectionMark";
-        indicator.transform.parent = parentCell.transform;
-        indicator.transform.localPosition = new Vector3(0f, 0.51f, 0f);
-        indicator.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-        indicator.transform.localScale = new Vector3(0.4f, 0.4f, 1f);
-
-        Color indColor = type == CellType.PathA ? new Color(0.6f, 0.3f, 0.9f, 0.5f) :
-                         type == CellType.PathB ? new Color(0.9f, 0.3f, 0.3f, 0.5f) :
-                                                  new Color(0.9f, 0.6f, 0.2f, 0.5f);
-
-        Renderer r = indicator.GetComponent<Renderer>();
-        if (r != null)
-        {
-            r.material = new Material(r.sharedMaterial);
-            r.material.color = indColor;
-        }
-
-        Collider c = indicator.GetComponent<Collider>();
-        if (c != null) Destroy(c);
-    }
-
     void AddIceRockDetail(GameObject parentCell)
     {
         GameObject rockTop = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -179,15 +157,10 @@ public class GridManager : MonoBehaviour
         rockTop.transform.localRotation = Quaternion.Euler(15f, 25f, 10f);
 
         Renderer r = rockTop.GetComponent<Renderer>();
-        if (r != null)
-        {
-            r.material = new Material(r.sharedMaterial);
-            r.material.color = new Color(0.2f, 0.35f, 0.5f);
-        }
-
-        // Kaya modeli varsa kristal silindiri gizlenir, model kaya hucresinin ustune oturur
-        if (ModelLibrary.Attach(parentCell, "rock") != null && r != null)
+        if (ModelLibrary.Attach(parentCell, "rock") != null)
             r.enabled = false;
+        else
+            TintPlaceholder(r, colorIceRock);
     }
 
     void SpawnSpecialLandmarks()
@@ -199,8 +172,9 @@ public class GridManager : MonoBehaviour
         portal.transform.position = new Vector3(-0.5f, 1f, 2.5f);
         portal.transform.localScale = new Vector3(1.2f, 0.3f, 1.2f);
         portal.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
-        portal.GetComponent<Renderer>().material.color = colorPortal;
-        AddLight(portal, colorPortal, 4f, 2.5f);
+        GameObject portalArt = ArcticEnvironment.Spawn("PurplePortal", portal.transform, portal.transform.position);
+        SetLandmarkRenderer(portal, portalArt, colorPortal);
+        AddLight(portal, colorPortal, 3.0f, 1.15f);
         portalTransform = portal.transform;
 
         // 2. Red Gate (-1, 8)
@@ -209,12 +183,14 @@ public class GridManager : MonoBehaviour
         redGate.transform.parent = this.transform;
         redGate.transform.position = new Vector3(-0.5f, 1f, 8.5f);
         redGate.transform.localScale = new Vector3(0.5f, 2f, 1.4f);
-        redGate.GetComponent<Renderer>().material.color = colorRedGate;
-        AddLight(redGate, colorRedGate, 4f, 2.5f);
+        GameObject gateArt = ArcticEnvironment.Spawn("RedGate", redGate.transform, redGate.transform.position);
+        redGateVisual = gateArt != null ? gateArt.GetComponent<ArcticGate>() : null;
+        SetLandmarkRenderer(redGate, gateArt, colorRedGate);
         redGateTransform = redGate.transform;
-        redGateRenderer = redGate.GetComponent<Renderer>();
-        redGateLight = redGate.GetComponentInChildren<Light>();
-        SetRedGateGlow(0.25f);
+        redGateRenderer = gateArt == null ? redGate.GetComponent<Renderer>() : null;
+        redGateLight = AddLight(redGate, colorRedGate, 2.8f, 0.25f);
+        SetRedGateGlow(redGateActive ? 1f : 0.25f);
+        if (redGateActive && redGateVisual != null) redGateVisual.Open();
 
         // 3. Energy Core (16, 4) - 100 HP Target
         GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -222,18 +198,19 @@ public class GridManager : MonoBehaviour
         core.transform.parent = this.transform;
         core.transform.position = new Vector3(16.5f, 1.2f, 4.5f);
         core.transform.localScale = new Vector3(1.6f, 1.5f, 1.6f);
-        core.GetComponent<Renderer>().material.color = colorCore;
-        AddLight(core, colorCore, 7f, 3.5f);
         coreTransform = core.transform;
-        ModelLibrary.Attach(core, "core");
+        if (ModelLibrary.Attach(core, "core") == null)
+            TintPlaceholder(core.GetComponent<Renderer>(), colorCore);
+        AddLight(core, colorCore, 4.25f, 2.4f);
     }
 
     void SetRedGateGlow(float k)
     {
         if (redGateRenderer != null)
-            redGateRenderer.material.color = new Color(colorRedGate.r * k, colorRedGate.g * k, colorRedGate.b * k, 1f);
+            TintPlaceholder(redGateRenderer, colorRedGate * k);
+        if (redGateVisual != null) redGateVisual.SetWarning(k >= 1f);
         if (redGateLight != null)
-            redGateLight.intensity = 2.5f * k;
+            redGateLight.intensity = k;
     }
 
     public void ActivateRedGate()
@@ -254,19 +231,39 @@ public class GridManager : MonoBehaviour
             yield return new WaitForSeconds(0.3f);
         }
         SetRedGateGlow(1f);
+        if (redGateVisual != null) redGateVisual.Open();
     }
 
-    void AddLight(GameObject parent, Color lightColor, float range, float intensity)
+    static void SetLandmarkRenderer(GameObject host, GameObject visual, Color fallback)
+    {
+        Renderer renderer = host.GetComponent<Renderer>();
+        if (visual != null) renderer.enabled = false;
+        else TintPlaceholder(renderer, fallback);
+    }
+
+    static void TintPlaceholder(Renderer renderer, Color color)
+    {
+        var properties = new MaterialPropertyBlock();
+        renderer.GetPropertyBlock(properties);
+        color.a = 1f;
+        properties.SetColor("_Color", color);
+        properties.SetColor("_BaseColor", color);
+        renderer.SetPropertyBlock(properties);
+    }
+
+    static Light AddLight(GameObject parent, Color lightColor, float range, float intensity)
     {
         GameObject lightObj = new GameObject("GlowLight");
         lightObj.transform.parent = parent.transform;
-        lightObj.transform.localPosition = Vector3.up * 0.5f;
+        lightObj.transform.position = parent.transform.position + Vector3.up * 0.17f;
 
         Light l = lightObj.AddComponent<Light>();
         l.type = LightType.Point;
         l.color = lightColor;
         l.range = range;
         l.intensity = intensity;
+        l.shadows = LightShadows.None;
+        return l;
     }
 
     void BuildWaypoints()

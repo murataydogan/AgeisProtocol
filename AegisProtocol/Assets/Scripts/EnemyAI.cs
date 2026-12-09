@@ -241,13 +241,6 @@ public class EnemyAI : MonoBehaviour
         scrapObj.transform.position = transform.position + Vector3.up * 0.2f;
         scrapObj.transform.localScale = Vector3.one * 0.3f;
 
-        Renderer r = scrapObj.GetComponent<Renderer>();
-        if (r != null)
-        {
-            r.material = new Material(r.sharedMaterial);
-            r.material.color = new Color(1f, 0.84f, 0f); // Gold Scrap
-        }
-
         ScrapPickup sp = scrapObj.AddComponent<ScrapPickup>();
         sp.Initialize(scrapReward);
     }

@@ -29,9 +29,10 @@ public static class ModelLibrary
         { "turret_machinegun", new Cfg(0.9f, -0.4f, 0f, true) },
         { "turret_slow",       new Cfg(0.9f, -0.4f, 0f, true) },
         { "turret_laser",      new Cfg(1.1f, -0.4f, 0f, true) },
-        { "enemy_swarmer",     new Cfg(0.5f,  0.0f, 0f, true) },
-        { "enemy_stalker",     new Cfg(0.7f,  0.0f, 0f, true) },
-        { "enemy_brute",       new Cfg(1.2f,  0.0f, 0f, true) },
+        // Waypoints are at y=0.2; path tiles have their top at y=0.1.
+        { "enemy_swarmer",     new Cfg(0.5f, -0.1f, 0f, true) },
+        { "enemy_stalker",     new Cfg(0.7f, -0.1f, 0f, true) },
+        { "enemy_brute",       new Cfg(1.2f, -0.1f, 0f, true) },
         { "engineer",          new Cfg(0.9f, -0.3f, 0f, true) },
         { "core",              new Cfg(2.0f, -1.2f, 0f, true) },
         { "rock",              new Cfg(0.6f,  0.35f, 0f, false) },

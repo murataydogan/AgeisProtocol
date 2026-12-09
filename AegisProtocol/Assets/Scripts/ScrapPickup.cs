@@ -8,10 +8,32 @@ public class ScrapPickup : MonoBehaviour
 
     private float timer = 0f;
     private Renderer rend;
+    private Transform visual;
+    private Vector3 visualOrigin;
 
     void Awake()
     {
-        rend = GetComponent<Renderer>();
+        Renderer placeholder = GetComponent<Renderer>();
+        GameObject art = ArcticEnvironment.Spawn("TechScrap", transform, transform.position);
+        if (art != null)
+        {
+            if (placeholder != null) placeholder.enabled = false;
+            visual = art.transform;
+            visualOrigin = visual.localPosition;
+            rend = art.GetComponent<Renderer>();
+        }
+        else
+        {
+            rend = placeholder;
+            if (placeholder != null)
+            {
+                var properties = new MaterialPropertyBlock();
+                var gold = new Color(1f, 0.84f, 0f);
+                properties.SetColor("_Color", gold);
+                properties.SetColor("_BaseColor", gold);
+                placeholder.SetPropertyBlock(properties);
+            }
+        }
     }
 
     public void Initialize(int amount)
@@ -23,6 +45,12 @@ public class ScrapPickup : MonoBehaviour
     {
         timer += Time.deltaTime;
         float remaining = lifetime - timer;
+        if (visual != null)
+        {
+            visual.localRotation = Quaternion.Euler(0f, timer * 74f, 0f);
+            float height = (0.07f + Mathf.Sin(timer * 3.4f) * 0.045f) / transform.lossyScale.y;
+            visual.localPosition = visualOrigin + Vector3.up * height;
+        }
 
         // Auto-collect when Engineer is within 1 tile
         if (EngineerController.Instance != null)

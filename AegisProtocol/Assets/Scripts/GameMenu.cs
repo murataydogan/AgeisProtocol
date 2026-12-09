@@ -221,14 +221,11 @@ public class GameMenu : MonoBehaviour
         GUILayout.Label(
             "Tasarım ve Kod: Murat Aydoğan & Kerem Yıldız\n" +
             "Oyun Motoru: Unity\n\n" +
-            "3D Modeller: Kenney (Space Kit, Tower Defense Kit, Nature Kit,\n" +
-            "Animated Characters 3) — CC0\n" +
-            "Düşman Modeli: Quaternius (Animated Easy Enemies) — CC0\n\n" +
-            "Müzik: \"Snow Theme\" — Cleyton Kauffman — CC0\n" +
-            "Rüzgâr Ambiyansı: \"Wind Loop\" — AntumDeluge, orijinal ses Jonathan Shaw (InspectorJ)\n" +
-            "opengameart.org/content/wind-loop — CC BY 3.0\n" +
-            "Ses Efektleri: Kenney Sci-Fi Sounds — CC0\n\n" +
-            "Kullanılan hazır kaynakların sahiplerine teşekkürler.",
+            "3D Modeller: AegisProtocol için Unity'de kodla üretildi.\n" +
+            "Savunma kuleleri, buz yaratıkları, mühendis, enerji çekirdeği ve buz kayası.\n\n" +
+            "Ses: AegisProtocol için kodla üretilen özgün sesler.\n" +
+            "13 ses efekti, rüzgâr ambiyansı ve atmosferik arka plan müziği\n" +
+            "generate_audio.py ile sentezlendi.",
             bodyStyle);
         GUILayout.EndScrollView();
 

@@ -19,7 +19,8 @@ public class GridCell : MonoBehaviour
 
     private Renderer cellRenderer;
     private Color defaultColor;
-    private Color hoverColor = new Color(0.35f, 0.85f, 1f, 1f);
+    private ArcticTerrain terrain;
+    private Material fallbackMaterial;
 
     public bool IsBuildable => cellType == CellType.Buildable && placedTurret == null && !blockedBySpawn;
 
@@ -31,32 +32,36 @@ public class GridCell : MonoBehaviour
         defaultColor = color;
 
         cellRenderer = GetComponent<Renderer>();
-        if (cellRenderer != null)
-        {
-            cellRenderer.material = new Material(cellRenderer.sharedMaterial);
-            cellRenderer.material.color = color;
-        }
+    }
+
+    public void UseTerrain(ArcticTerrain surface)
+    {
+        terrain = surface;
+        if (cellRenderer != null) cellRenderer.enabled = false;
+    }
+
+    public void UseFallbackSurface()
+    {
+        if (cellRenderer == null || fallbackMaterial != null) return;
+        fallbackMaterial = new Material(cellRenderer.sharedMaterial) { color = defaultColor };
+        cellRenderer.sharedMaterial = fallbackMaterial;
     }
 
     public void SetHover(bool isHovered, bool isValidRange = true)
     {
-        if (cellRenderer == null) return;
+        Color color = IsBuildable ? (isValidRange ? Color.green : Color.yellow) : Color.red;
+        if (terrain != null)
+        {
+            terrain.SetHover(this, isHovered, color);
+            return;
+        }
+        UseFallbackSurface();
+        if (fallbackMaterial != null) fallbackMaterial.color = isHovered ? color : defaultColor;
+    }
 
-        if (isHovered)
-        {
-            if (IsBuildable)
-            {
-                cellRenderer.material.color = isValidRange ? Color.green : Color.yellow;
-            }
-            else
-            {
-                cellRenderer.material.color = Color.red;
-            }
-        }
-        else
-        {
-            cellRenderer.material.color = defaultColor;
-        }
+    void OnDestroy()
+    {
+        if (fallbackMaterial != null) Destroy(fallbackMaterial);
     }
 
     public Vector3 GetWorldCenter()

@@ -29,6 +29,7 @@ public class EngineerController : MonoBehaviour
     private void Start()
     {
         transform.position = new Vector3(startGridPos.x + 0.5f, 0.5f, startGridPos.y + 0.5f);
+        ModelLibrary.Attach(gameObject, "engineer");
     }
 
     private void Update()

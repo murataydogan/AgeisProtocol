@@ -15,10 +15,11 @@ public class AegisAudio : MonoBehaviour
 
     const int PoolSize = 12;
 
-    static readonly string[] SfxNames =
+    static readonly string[] ClipNames =
     {
         "mg_shot", "laser_shot", "enemy_die", "scrap", "build", "upgrade", "sell",
-        "repair", "gate_open", "core_hit", "wave_done", "game_over", "victory"
+        "repair", "gate_open", "core_hit", "wave_done", "game_over", "victory",
+        "wind", "music_snow"
     };
 
     [Header("Dongu Ses Seviyeleri")]
@@ -56,7 +57,7 @@ public class AegisAudio : MonoBehaviour
     void LoadClips()
     {
         List<string> missing = new List<string>();
-        foreach (string n in SfxNames)
+        foreach (string n in ClipNames)
         {
             AudioClip c = Resources.Load<AudioClip>("Audio/" + n);
             if (c != null) clips[n] = c;
@@ -69,14 +70,10 @@ public class AegisAudio : MonoBehaviour
 
     void StartLoop(string name, float volume)
     {
-        AudioClip c = Resources.Load<AudioClip>("Audio/" + name);
-        if (c == null)
-        {
-            Debug.LogWarning("AegisAudio: '" + name + "' bulunamadi (Assets/Resources/Audio/" + name + ")");
-            return;
-        }
+        if (!clips.TryGetValue(name, out AudioClip c) || c == null) return;
 
         AudioSource s = gameObject.AddComponent<AudioSource>();
+        s.playOnAwake = false;
         s.clip = c;
         s.loop = true;
         s.volume = volume;

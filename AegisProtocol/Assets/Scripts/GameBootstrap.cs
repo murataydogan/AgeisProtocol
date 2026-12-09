@@ -16,6 +16,7 @@ public class GameBootstrap : MonoBehaviour
         SpawnGridManager();
         SpawnEngineer();
         SetupCamera();
+        SetupLighting();
     }
 
     static void SpawnManager<T>(string goName) where T : MonoBehaviour
@@ -52,7 +53,6 @@ public class GameBootstrap : MonoBehaviour
             }
 
             eng.AddComponent<EngineerController>();
-            ModelLibrary.Attach(eng, "engineer");
         }
     }
 
@@ -66,6 +66,19 @@ public class GameBootstrap : MonoBehaviour
         cam.fieldOfView = 45f;
         cam.transform.position = new Vector3(8f, 12.5f, -3f);
         cam.transform.rotation = Quaternion.Euler(62f, 0f, 0f);
-        cam.backgroundColor = new Color(0.02f, 0.05f, 0.1f);
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color32(11, 25, 44, 255);
+    }
+
+    static void SetupLighting()
+    {
+        RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+        RenderSettings.ambientLight = new Color(0.49f, 0.59f, 0.72f);
+        foreach (Light light in FindObjectsByType<Light>())
+        {
+            if (light.type != LightType.Directional) continue;
+            light.color = new Color(0.85f, 0.92f, 1f);
+            light.intensity = 0.92f;
+        }
     }
 }
