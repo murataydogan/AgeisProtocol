@@ -15,6 +15,7 @@ public sealed class ArcticEnvironment : MonoBehaviour
     Transform view;
     Transform portal;
     Transform gate;
+    Light gateLight;
     Transform core;
     Matrix4x4 worldToLocal;
     float nextUpdate;
@@ -48,6 +49,7 @@ public sealed class ArcticEnvironment : MonoBehaviour
         view = camera;
         portal = portalAnchor;
         gate = gateAnchor;
+        gateLight = gateAnchor.GetComponentInChildren<Light>();
         core = coreAnchor;
         int[] indices = new int[QuadCount * 6];
         var uv = new Vector2[vertices.Length];
@@ -97,9 +99,11 @@ public sealed class ArcticEnvironment : MonoBehaviour
         Color violet = ArcticTerrain.Pigment(0x9B4DFF);
         Color amber = ArcticTerrain.Pigment(0xF59E0B);
         Color white = ArcticTerrain.Pigment(0xE2E8F0);
-        Glow(portal.position, 1.28f, violet, 0.22f);
-        Glow(gate.position, 0.92f, ArcticTerrain.Pigment(0xE03A3A), 0.13f);
-        Glow(core.position, 1.85f, amber, 0.30f + 0.045f * Mathf.Sin(time * 2f));
+        float portalPulse = Mathf.Sin(time * 2.2f);
+        float gateIntensity = gateLight != null ? gateLight.intensity : 0.25f;
+        Glow(portal.position, 1.28f + portalPulse * 0.07f, violet, 0.22f + portalPulse * 0.05f);
+        Glow(gate.position, 0.92f, ArcticTerrain.Pigment(0xE03A3A), 0.06f + gateIntensity * 0.12f);
+        Glow(core.position, 1.85f, amber, 0.30f + 0.065f * Mathf.Sin(Time.time * 1.8f));
 
         for (int i = 0; i < PortalCount; i++)
         {
@@ -107,7 +111,7 @@ public sealed class ArcticEnvironment : MonoBehaviour
             float radius = 0.48f + (i % 4) * 0.11f;
             Vector3 offset = new Vector3(Mathf.Sin(phase * 1.3f) * 0.24f,
                 Mathf.Cos(phase) * radius, Mathf.Sin(phase) * radius);
-            Billboard(portal.position + offset, 0.044f + (i % 3) * 0.012f, violet, 0.65f);
+            Billboard(portal.position + offset, 0.044f + (i % 3) * 0.012f, violet, 0.65f + portalPulse * 0.12f);
         }
         for (int i = 0; i < CoreCount; i++)
         {

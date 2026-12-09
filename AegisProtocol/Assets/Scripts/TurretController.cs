@@ -35,6 +35,10 @@ public class TurretController : MonoBehaviour
 
     private float fireTimer = 0f;
     private EnemyAI currentTarget;
+    internal bool HasTarget => currentTarget != null && currentTarget.IsAlive;
+    internal float ShotReadiness => fireRate > 0f ? fireTimer / fireRate : 0f;
+    internal float LastShotTime { get; private set; } = float.NegativeInfinity;
+    internal bool AuraActive { get; private set; }
 
     void Awake()
     {
@@ -165,6 +169,7 @@ public class TurretController : MonoBehaviour
     void Shoot(EnemyAI target)
     {
         if (target == null || !target.IsAlive) return;
+        LastShotTime = Time.time;
 
         // Apply Wear & Tear
         if (durability != null)
@@ -201,6 +206,7 @@ public class TurretController : MonoBehaviour
         }
 
         // Menzilde dusman varken saniyede 1.0 yipranma
+        AuraActive = hasEnemies;
         if (hasEnemies && durability != null)
         {
             durability.Consume(1.0f * Time.deltaTime);

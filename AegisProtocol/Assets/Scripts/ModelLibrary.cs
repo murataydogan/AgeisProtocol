@@ -93,6 +93,7 @@ public static class ModelLibrary
             if (hr != null) hr.enabled = false;
         }
 
+        ArcticModelMotion.Attach(model, host, modelName, rends[0]);
         return root;
     }
 

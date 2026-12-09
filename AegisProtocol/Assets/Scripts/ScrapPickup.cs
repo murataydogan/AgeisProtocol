@@ -10,6 +10,14 @@ public class ScrapPickup : MonoBehaviour
     private Renderer rend;
     private Transform visual;
     private Vector3 visualOrigin;
+    private Vector3 visualScale;
+    private Quaternion visualRotation;
+    private float inverseHostHeight;
+    private Transform collector;
+    private Vector3 collectedFrom;
+    private float collectTime;
+    private bool collecting;
+    private const float CollectionDuration = 0.24f;
 
     void Awake()
     {
@@ -20,6 +28,9 @@ public class ScrapPickup : MonoBehaviour
             if (placeholder != null) placeholder.enabled = false;
             visual = art.transform;
             visualOrigin = visual.localPosition;
+            visualScale = visual.localScale;
+            visualRotation = visual.localRotation;
+            inverseHostHeight = 1f / transform.lossyScale.y;
             rend = art.GetComponent<Renderer>();
         }
         else
@@ -43,12 +54,18 @@ public class ScrapPickup : MonoBehaviour
 
     void Update()
     {
+        if (collecting)
+        {
+            AnimateCollection();
+            return;
+        }
+
         timer += Time.deltaTime;
         float remaining = lifetime - timer;
         if (visual != null)
         {
-            visual.localRotation = Quaternion.Euler(0f, timer * 74f, 0f);
-            float height = (0.07f + Mathf.Sin(timer * 3.4f) * 0.045f) / transform.lossyScale.y;
+            visual.localRotation = visualRotation * Quaternion.Euler(0f, timer * 94f, Mathf.Sin(timer * 3.4f) * 7f);
+            float height = (0.09f + Mathf.Sin(timer * 3.4f) * 0.055f) * inverseHostHeight;
             visual.localPosition = visualOrigin + Vector3.up * height;
         }
 
@@ -58,7 +75,7 @@ public class ScrapPickup : MonoBehaviour
             float dist = Vector3.Distance(transform.position, EngineerController.Instance.transform.position);
             if (dist <= EngineerController.Instance.scrapPickupRange + 0.5f)
             {
-                Collect();
+                Collect(EngineerController.Instance.transform);
                 return;
             }
         }
@@ -76,12 +93,40 @@ public class ScrapPickup : MonoBehaviour
         }
     }
 
-    void Collect()
+    void Collect(Transform engineer)
     {
+        collecting = true;
         if (GameEconomy.Instance != null)
             GameEconomy.Instance.AddScrap(scrapAmount);
 
         AegisAudio.Play("scrap", 0.6f);
-        Destroy(gameObject);
+        if (visual == null)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        collector = engineer;
+        collectedFrom = visual.position;
+        if (rend != null) rend.enabled = true;
+        if (TryGetComponent(out Collider pickupCollider)) pickupCollider.enabled = false;
+    }
+
+    void AnimateCollection()
+    {
+        collectTime += Time.unscaledDeltaTime;
+        float progress = Mathf.Clamp01(collectTime / CollectionDuration);
+        if (collector == null || progress >= 1f)
+        {
+            Destroy(gameObject);
+            return;
+        }
+
+        float ease = Mathf.SmoothStep(0f, 1f, progress);
+        Vector3 target = collector.position + Vector3.up * 0.24f;
+        visual.position = Vector3.LerpUnclamped(collectedFrom, target, ease)
+            + Vector3.up * (Mathf.Sin(progress * Mathf.PI) * 0.24f);
+        visual.Rotate(Vector3.up, Time.unscaledDeltaTime * 540f, Space.World);
+        visual.localScale = visualScale * Mathf.Lerp(1f, 0.12f, ease);
     }
 }
