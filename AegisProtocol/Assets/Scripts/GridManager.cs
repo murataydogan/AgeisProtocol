@@ -39,9 +39,16 @@ public class GridManager : MonoBehaviour
     private readonly Color colorPortal = new Color(0.608f, 0.302f, 1f);     // Purple Portal #9B4DFF
     private readonly Color colorRedGate = new Color(0.878f, 0.227f, 0.227f); // Red Gate #E03A3A
 
+    public MapLayout Layout { get; private set; }
     void Awake()
     {
-        if (Instance == null) Instance = this;
+        if (Instance == null)
+        {
+            Instance = this;
+            Layout = MapLayout.Load();
+            width = Layout.gridSize.width;
+            height = Layout.gridSize.height;
+        }
         else Destroy(gameObject);
     }
 
@@ -59,10 +66,10 @@ public class GridManager : MonoBehaviour
 
         gridMatrix = new GridCell[width, height];
 
-        List<Vector2Int> pathACells = GetPathACells();
-        List<Vector2Int> pathBCells = GetPathBCells();
-        List<Vector2Int> commonCells = GetCommonPathCells();
-        List<Vector2Int> rockCells = GetRockCells();
+        List<Vector2Int> pathACells = Layout.Cells(Layout.pathA_Waypoints);
+        List<Vector2Int> pathBCells = Layout.Cells(Layout.pathB_Waypoints);
+        List<Vector2Int> commonCells = Layout.Cells(Layout.commonPath_Waypoints);
+        List<Vector2Int> rockCells = Layout.iceRocks.ConvertAll(r => r.ToVector2Int());
 
         for (int x = 0; x < width; x++)
         {
@@ -101,7 +108,7 @@ public class GridManager : MonoBehaviour
                 GameObject cellObj = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 cellObj.name = $"Cell_{x}_{y}";
                 cellObj.transform.parent = this.transform;
-                cellObj.transform.position = new Vector3(x + 0.5f, heightOffset * 0.5f, y + 0.5f);
+                cellObj.transform.position = new Vector3(x + 0.5f, heightOffset * 0.5f, height - y - 0.5f);
                 cellObj.transform.localScale = new Vector3(0.95f, heightOffset, 0.95f);
 
                 GridCell gridCell = cellObj.AddComponent<GridCell>();
@@ -131,7 +138,7 @@ public class GridManager : MonoBehaviour
 
     void ApplySpawnProtection()
     {
-        Vector2[] spawns = { new Vector2(0.5f, 2.5f), new Vector2(0.5f, 8.5f) };
+        Vector2[] spawns = { Layout.pathA_Waypoints[0].ToVector2Int() + Vector2.one * 0.5f, Layout.pathB_Waypoints[0].ToVector2Int() + Vector2.one * 0.5f };
         for (int x = 0; x < width; x++)
         {
             for (int y = 0; y < height; y++)
@@ -169,7 +176,7 @@ public class GridManager : MonoBehaviour
         GameObject portal = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         portal.name = "PurplePortal_GateA";
         portal.transform.parent = this.transform;
-        portal.transform.position = new Vector3(-0.5f, 1f, 2.5f);
+        portal.transform.position = Layout.World(Layout.portalPosition, 1f);
         portal.transform.localScale = new Vector3(1.2f, 0.3f, 1.2f);
         portal.transform.rotation = Quaternion.Euler(0f, 0f, 90f);
         GameObject portalArt = ArcticEnvironment.Spawn("PurplePortal", portal.transform, portal.transform.position);
@@ -181,7 +188,7 @@ public class GridManager : MonoBehaviour
         GameObject redGate = GameObject.CreatePrimitive(PrimitiveType.Cube);
         redGate.name = "RedGate_GateB";
         redGate.transform.parent = this.transform;
-        redGate.transform.position = new Vector3(-0.5f, 1f, 8.5f);
+        redGate.transform.position = Layout.World(Layout.redGatePosition, 1f);
         redGate.transform.localScale = new Vector3(0.5f, 2f, 1.4f);
         GameObject gateArt = ArcticEnvironment.Spawn("RedGate", redGate.transform, redGate.transform.position);
         redGateVisual = gateArt != null ? gateArt.GetComponent<ArcticGate>() : null;
@@ -190,13 +197,13 @@ public class GridManager : MonoBehaviour
         redGateRenderer = gateArt == null ? redGate.GetComponent<Renderer>() : null;
         redGateLight = AddLight(redGate, colorRedGate, 2.8f, 0.25f);
         SetRedGateGlow(redGateActive ? 1f : 0.25f);
-        if (redGateActive && redGateVisual != null) redGateVisual.Open();
+        if (redGateActive && redGateVisual != null) redGateVisual.SetProgress(1f);
 
         // 3. Energy Core (16, 4) - 100 HP Target
         GameObject core = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
         core.name = "EnergyCore_Target";
         core.transform.parent = this.transform;
-        core.transform.position = new Vector3(16.5f, 1.2f, 4.5f);
+        core.transform.position = Layout.World(Layout.corePosition, 1.2f);
         core.transform.localScale = new Vector3(1.6f, 1.5f, 1.6f);
         coreTransform = core.transform;
         if (ModelLibrary.Attach(core, "core") == null)
@@ -217,21 +224,21 @@ public class GridManager : MonoBehaviour
     {
         if (redGateActive) return;
         redGateActive = true;
-        AegisAudio.Play("gate_open", 1f, false);
-        StartCoroutine(BlinkRedGate());
+        SetRedGateGlow(1.6f);
     }
 
-    IEnumerator BlinkRedGate()
+    public void WarnGate(float remaining)
     {
-        for (int i = 0; i < 8; i++)
-        {
-            SetRedGateGlow(1.6f);
-            yield return new WaitForSeconds(0.3f);
-            SetRedGateGlow(0.25f);
-            yield return new WaitForSeconds(0.3f);
-        }
+        SetRedGateGlow(Mathf.Repeat(remaining, 0.6f) < 0.3f ? 1.6f : 0.25f);
+        if (remaining <= ArcticGate.Duration && redGateVisual != null)
+            redGateVisual.SetProgress(1f - remaining / ArcticGate.Duration);
+    }
+
+    public void FinishGate()
+    {
+        AegisAudio.Play("gate_open", 1f, false);
         SetRedGateGlow(1f);
-        if (redGateVisual != null) redGateVisual.Open();
+        if (redGateVisual != null) redGateVisual.SetProgress(1f);
     }
 
     static void SetLandmarkRenderer(GameObject host, GameObject visual, Color fallback)
@@ -268,42 +275,8 @@ public class GridManager : MonoBehaviour
 
     void BuildWaypoints()
     {
-        Vector3[] rawPathA = new Vector3[] {
-            new Vector3(-0.5f, 0.2f, 2.5f), // Portal
-            new Vector3(0.5f, 0.2f, 2.5f),
-            new Vector3(0.5f, 0.2f, 0.5f),
-            new Vector3(8.5f, 0.2f, 0.5f),
-            new Vector3(8.5f, 0.2f, 2.5f),
-            new Vector3(5.5f, 0.2f, 2.5f),
-            new Vector3(5.5f, 0.2f, 4.5f),
-            new Vector3(8.5f, 0.2f, 4.5f),
-            new Vector3(8.5f, 0.2f, 8.5f), // Merge M
-            new Vector3(13.5f, 0.2f, 8.5f),
-            new Vector3(13.5f, 0.2f, 6.5f),
-            new Vector3(11.5f, 0.2f, 6.5f),
-            new Vector3(11.5f, 0.2f, 4.5f),
-            new Vector3(15.5f, 0.2f, 4.5f), // Stop point in front of core
-            new Vector3(16.5f, 0.2f, 4.5f)  // Core
-        };
-
-        Vector3[] rawPathB = new Vector3[] {
-            new Vector3(-0.5f, 0.2f, 8.5f), // Red Gate
-            new Vector3(0.5f, 0.2f, 8.5f),
-            new Vector3(1.5f, 0.2f, 8.5f),
-            new Vector3(1.5f, 0.2f, 3.5f),
-            new Vector3(3.5f, 0.2f, 3.5f),
-            new Vector3(3.5f, 0.2f, 8.5f),
-            new Vector3(8.5f, 0.2f, 8.5f), // Merge M
-            new Vector3(13.5f, 0.2f, 8.5f),
-            new Vector3(13.5f, 0.2f, 6.5f),
-            new Vector3(11.5f, 0.2f, 6.5f),
-            new Vector3(11.5f, 0.2f, 4.5f),
-            new Vector3(15.5f, 0.2f, 4.5f),
-            new Vector3(16.5f, 0.2f, 4.5f)
-        };
-
-        waypointsPathA = new List<Vector3>(rawPathA);
-        waypointsPathB = new List<Vector3>(rawPathB);
+        waypointsPathA = Layout.Route(Layout.portalPosition, Layout.pathA_Waypoints);
+        waypointsPathB = Layout.Route(Layout.redGatePosition, Layout.pathB_Waypoints);
     }
 
     public GridCell GetCell(int x, int y)
@@ -318,51 +291,8 @@ public class GridManager : MonoBehaviour
     public GridCell GetCellFromWorldPos(Vector3 worldPos)
     {
         int x = Mathf.FloorToInt(worldPos.x);
-        int y = Mathf.FloorToInt(worldPos.z);
+        int y = height - 1 - Mathf.FloorToInt(worldPos.z);
         return GetCell(x, y);
     }
 
-    private List<Vector2Int> GetPathACells()
-    {
-        return new List<Vector2Int> {
-            new Vector2Int(0,2), new Vector2Int(0,1), new Vector2Int(0,0),
-            new Vector2Int(1,0), new Vector2Int(2,0), new Vector2Int(3,0), new Vector2Int(4,0),
-            new Vector2Int(5,0), new Vector2Int(6,0), new Vector2Int(7,0), new Vector2Int(8,0),
-            new Vector2Int(8,1), new Vector2Int(8,2),
-            new Vector2Int(7,2), new Vector2Int(6,2), new Vector2Int(5,2),
-            new Vector2Int(5,3), new Vector2Int(5,4),
-            new Vector2Int(6,4), new Vector2Int(7,4), new Vector2Int(8,4),
-            new Vector2Int(8,5), new Vector2Int(8,6), new Vector2Int(8,7)
-        };
-    }
-
-    private List<Vector2Int> GetPathBCells()
-    {
-        return new List<Vector2Int> {
-            new Vector2Int(0,8), new Vector2Int(1,8),
-            new Vector2Int(1,7), new Vector2Int(1,6), new Vector2Int(1,5), new Vector2Int(1,4), new Vector2Int(1,3),
-            new Vector2Int(2,3), new Vector2Int(3,3),
-            new Vector2Int(3,4), new Vector2Int(3,5), new Vector2Int(3,6), new Vector2Int(3,7), new Vector2Int(3,8),
-            new Vector2Int(4,8), new Vector2Int(5,8), new Vector2Int(6,8), new Vector2Int(7,8)
-        };
-    }
-
-    private List<Vector2Int> GetCommonPathCells()
-    {
-        return new List<Vector2Int> {
-            new Vector2Int(8,8), new Vector2Int(9,8), new Vector2Int(10,8), new Vector2Int(11,8), new Vector2Int(12,8), new Vector2Int(13,8),
-            new Vector2Int(13,7), new Vector2Int(13,6),
-            new Vector2Int(12,6), new Vector2Int(11,6),
-            new Vector2Int(11,5), new Vector2Int(11,4),
-            new Vector2Int(12,4), new Vector2Int(13,4), new Vector2Int(14,4), new Vector2Int(15,4)
-        };
-    }
-
-    private List<Vector2Int> GetRockCells()
-    {
-        return new List<Vector2Int> {
-            new Vector2Int(2,1), new Vector2Int(12,1), new Vector2Int(15,2),
-            new Vector2Int(10,6), new Vector2Int(14,7), new Vector2Int(0,9), new Vector2Int(15,9)
-        };
-    }
 }

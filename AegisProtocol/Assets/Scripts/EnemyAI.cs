@@ -72,7 +72,7 @@ public class EnemyAI : MonoBehaviour
                 break;
 
             case EnemyType.Stalker:
-                maxHealth = 125f;
+                maxHealth = 135f;
                 armor = 0f;
                 baseSpeed = 2.4f;
                 coreDamagePerSec = 4;
@@ -82,7 +82,7 @@ public class EnemyAI : MonoBehaviour
                 break;
 
             case EnemyType.Brute:
-                maxHealth = 575f;
+                maxHealth = 600f;
                 armor = 6f; // Has armor!
                 baseSpeed = 0.7f;
                 coreDamagePerSec = 8;
@@ -153,6 +153,7 @@ public class EnemyAI : MonoBehaviour
         }
     }
 
+    public bool Attacking => reachedEnd && IsAlive;
     private float attackTimer = 0f;
     void AttackCore()
     {
@@ -226,11 +227,26 @@ public class EnemyAI : MonoBehaviour
             GameEconomy.Instance.AddPendingScore(scoreReward);
         }
 
+        ArcticBurst.Emit(transform.position, Color.cyan, 13);
         AegisAudio.Play("enemy_die", 0.5f);
 
         // Spawn Scrap
         SpawnScrapPickup();
 
+        StartCoroutine(Shatter());
+    }
+
+    System.Collections.IEnumerator Shatter()
+    {
+        var hitbox = GetComponent<Collider>();
+        if (hitbox != null) hitbox.enabled = false;
+        var original = transform.localScale;
+        for (float t = 0; t < 0.22f; t += Time.deltaTime)
+        {
+            transform.localScale = original * (1f - t / 0.22f);
+            transform.Rotate(0f, 0f, 300f * Time.deltaTime);
+            yield return null;
+        }
         Destroy(gameObject);
     }
 

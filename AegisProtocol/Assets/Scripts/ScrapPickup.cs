@@ -72,8 +72,10 @@ public class ScrapPickup : MonoBehaviour
         // Auto-collect when Engineer is within 1 tile
         if (EngineerController.Instance != null)
         {
-            float dist = Vector3.Distance(transform.position, EngineerController.Instance.transform.position);
-            if (dist <= EngineerController.Instance.scrapPickupRange + 0.5f)
+            Vector3 offset = transform.position - EngineerController.Instance.transform.position;
+            offset.y = 0f;
+            float dist = offset.magnitude;
+            if (dist <= EngineerController.Instance.scrapPickupRange)
             {
                 Collect(EngineerController.Instance.transform);
                 return;

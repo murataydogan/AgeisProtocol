@@ -1,9 +1,10 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.SceneManagement;
 
 // Baslangic menusu, ESC ile acilan duraklatma menusu, Kontroller / Ses / Credits ekranlari (OnGUI).
 // Menu aciksa Time.timeScale = 0 olur; BuildingManager, EngineerController ve WaveManager
 // GameMenu.IsMenuOpen'a bakarak girdiyi yok sayar.
+[DefaultExecutionOrder(-100)]
 public class GameMenu : MonoBehaviour
 {
     public static GameMenu Instance { get; private set; }
@@ -16,11 +17,15 @@ public class GameMenu : MonoBehaviour
     private Screen_ backTarget = Screen_.Start;
 
     public static bool IsMenuOpen => Instance != null && Instance.screen != Screen_.None;
+    public static bool BlocksGameplay => IsMenuOpen ||
+        (GameStateManager.Instance != null && GameStateManager.Instance.IsEnded);
 
     private GUIStyle titleStyle, subStyle, bodyStyle, buttonStyle, headStyle;
     private bool stylesReady = false;
     private float volume = 0.8f;
     private Vector2 creditsScroll;
+    private float screenOpenedAt;
+    private Screen_? queuedScreen;
 
     void Awake()
     {
@@ -30,29 +35,29 @@ public class GameMenu : MonoBehaviour
         volume = PlayerPrefs.GetFloat("aegis_volume", 0.8f);
         AudioListener.volume = volume;
 
-        if (skipMenuOnce)
-        {
-            skipMenuOnce = false;
-            screen = Screen_.None;
-            Time.timeScale = 1f;
-        }
-        else
-        {
-            screen = Screen_.Start;
-            Time.timeScale = 0f;
-        }
+        SetScreen(skipMenuOnce ? Screen_.None : Screen_.Start);
+        skipMenuOnce = false;
     }
 
     void Update()
     {
+        if (queuedScreen.HasValue)
+        {
+            SetScreen(queuedScreen.Value);
+            queuedScreen = null;
+        }
         if (!Input.GetKeyDown(KeyCode.Escape)) return;
         if (GameStateManager.Instance != null && GameStateManager.Instance.IsEnded) return;
 
+        TogglePauseOrBack();
+    }
+
+    void TogglePauseOrBack()
+    {
         switch (screen)
         {
             case Screen_.None:
-                screen = Screen_.Pause;
-                Time.timeScale = 0f;
+                SetScreen(Screen_.Pause);
                 break;
             case Screen_.Pause:
                 Resume();
@@ -60,16 +65,43 @@ public class GameMenu : MonoBehaviour
             case Screen_.Controls:
             case Screen_.Audio:
             case Screen_.Credits:
-                screen = backTarget;
+                SaveAudioSettings();
+                SetScreen(backTarget);
                 break;
                 // Start menusunde ESC bir sey yapmaz
         }
     }
 
-    void Resume()
+    void SetScreen(Screen_ next)
     {
-        screen = Screen_.None;
+        screen = next;
+        screenOpenedAt = Time.unscaledTime;
+        Time.timeScale = screen == Screen_.None ? 1f : 0f;
+    }
+
+    void Resume() => SetScreen(Screen_.None);
+    void Back()
+    {
+        SaveAudioSettings();
+        queuedScreen = backTarget;
+    }
+
+    void SaveAudioSettings()
+    {
+        if (screen == Screen_.Audio) PlayerPrefs.Save();
+    }
+
+    void Open(Screen_ next)
+    {
+        backTarget = screen;
+        queuedScreen = next;
+    }
+
+    internal static void Reload(bool startImmediately)
+    {
+        skipMenuOnce = startImmediately;
         Time.timeScale = 1f;
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
     }
 
     void OnDestroy()
@@ -82,55 +114,65 @@ public class GameMenu : MonoBehaviour
     {
         if (screen == Screen_.None) return;
         EnsureStyles();
-        GUI.depth = -100; // diger OnGUI cizimlerinin ustunde
+        int previousDepth = GUI.depth;
+        Matrix4x4 previousMatrix = GUI.matrix;
+        GUI.depth = -100;
+        float scale = ArcticUI.Scale(580f, 556f);
+        GUI.matrix = ArcticUI.Matrix(scale);
+        float width = Screen.width / scale;
+        float height = Screen.height / scale;
+        ArcticUI.Fill(new Rect(0f, 0f, width, height), ArcticUI.Alpha(ArcticUI.DeepShadow, 0.73f));
+        for (int x = 1; x < 12; x++)
+            ArcticUI.Fill(new Rect(width * x / 12f, 0f, 1f, height), ArcticUI.Alpha(ArcticUI.GridCyan, 0.08f));
+        for (int y = 1; y < 9; y++)
+            ArcticUI.Fill(new Rect(0f, height * y / 9f, width, 1f), ArcticUI.Alpha(ArcticUI.GridCyan, 0.08f));
 
-        // Arka plan: baslangicta koyu, duraklatmada yari saydam
-        GUI.color = new Color(0.02f, 0.05f, 0.1f, screen == Screen_.Start ? 0.94f : 0.78f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-
-        float w = 560f, h = 520f;
-        Rect area = new Rect((Screen.width - w) * 0.5f, (Screen.height - h) * 0.5f, w, h);
-        GUILayout.BeginArea(area);
-
-        switch (screen)
+        float slide = Mathf.SmoothStep(10f, 0f, (Time.unscaledTime - screenOpenedAt) / 0.20f);
+        var panel = new Rect((width - 516f) * 0.5f, (height - 510f) * 0.5f + slide, 516f, 510f);
+        ArcticUI.Panel(panel, ArcticUI.GridCyan, 0.97f);
+        var area = new Rect(panel.x + 28f, panel.y + 18f, panel.width - 56f, panel.height - 36f);
+        using (new GUILayout.AreaScope(area))
         {
-            case Screen_.Start: DrawStart(); break;
-            case Screen_.Pause: DrawPause(); break;
-            case Screen_.Controls: DrawControls(); break;
-            case Screen_.Audio: DrawAudio(); break;
-            case Screen_.Credits: DrawCredits(); break;
+            switch (screen)
+            {
+                case Screen_.Start: DrawStart(); break;
+                case Screen_.Pause: DrawPause(); break;
+                case Screen_.Controls: DrawControls(); break;
+                case Screen_.Audio: DrawAudio(); break;
+                case Screen_.Credits: DrawCredits(); break;
+            }
         }
-
-        GUILayout.EndArea();
+        GUI.matrix = previousMatrix;
+        GUI.depth = previousDepth;
     }
 
     bool Btn(string text)
     {
-        return GUILayout.Button(text, buttonStyle, GUILayout.Height(46));
+        Rect area = GUILayoutUtility.GetRect(0f, 44f, GUILayout.ExpandWidth(true));
+        return ArcticUI.Button(area, text, buttonStyle, ArcticUI.GridCyan, text == "Oyuna Başla" || text == "Devam Et");
     }
 
     void DrawStart()
     {
         GUILayout.FlexibleSpace();
-        titleStyle.normal.textColor = new Color(0.4f, 0.85f, 1f);
+        titleStyle.normal.textColor = ArcticUI.PolarSnow;
         GUILayout.Label("AEGIS PROTOCOL", titleStyle);
-        subStyle.normal.textColor = new Color(0.75f, 0.85f, 0.95f);
-        GUILayout.Label("Kutup karakolunu 7 dalga boyunca savun", subStyle);
+        subStyle.normal.textColor = ArcticUI.GridCyan;
+        GUILayout.Label("Kutup Karakolu Savunması", subStyle);
         if (GameEconomy.HighScore > 0)
         {
-            subStyle.normal.textColor = new Color(1f, 0.85f, 0.2f);
+            subStyle.normal.textColor = ArcticUI.PlasmaCore;
             GUILayout.Label($"Yüksek Skor: {GameEconomy.HighScore}", subStyle);
         }
         GUILayout.Space(28);
 
-        if (Btn("Oyuna Başla")) Resume();
+        if (Btn("Oyuna Başla")) queuedScreen = Screen_.None;
         GUILayout.Space(8);
-        if (Btn("Kontroller")) { backTarget = Screen_.Start; screen = Screen_.Controls; }
+        if (Btn("Kontroller")) Open(Screen_.Controls);
         GUILayout.Space(8);
-        if (Btn("Ses Ayarları")) { backTarget = Screen_.Start; screen = Screen_.Audio; }
+        if (Btn("Ses Ayarları")) Open(Screen_.Audio);
         GUILayout.Space(8);
-        if (Btn("Credits")) { backTarget = Screen_.Start; screen = Screen_.Credits; }
+        if (Btn("Credits")) Open(Screen_.Credits);
         GUILayout.FlexibleSpace();
     }
 
@@ -141,32 +183,22 @@ public class GameMenu : MonoBehaviour
         GUILayout.Label("DURAKLATILDI", titleStyle);
         GUILayout.Space(28);
 
-        if (Btn("Devam Et")) Resume();
+        if (Btn("Devam Et")) queuedScreen = Screen_.None;
         GUILayout.Space(8);
-        if (Btn("Kontroller")) { backTarget = Screen_.Pause; screen = Screen_.Controls; }
+        if (Btn("Kontroller")) Open(Screen_.Controls);
         GUILayout.Space(8);
-        if (Btn("Ses Ayarları")) { backTarget = Screen_.Pause; screen = Screen_.Audio; }
+        if (Btn("Ses Ayarları")) Open(Screen_.Audio);
         GUILayout.Space(8);
-        if (Btn("Yeniden Başlat"))
-        {
-            skipMenuOnce = true;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
-        }
+        if (Btn("Yeniden Başlat")) Reload(true);
         GUILayout.Space(8);
-        if (Btn("Ana Menü"))
-        {
-            skipMenuOnce = false;
-            Time.timeScale = 1f;
-            SceneManager.LoadScene(SceneManager.GetActiveScene().name);
-        }
+        if (Btn("Ana Menü")) Reload(false);
         GUILayout.FlexibleSpace();
     }
 
     void DrawControls()
     {
         GUILayout.FlexibleSpace();
-        headStyle.normal.textColor = new Color(0.4f, 0.85f, 1f);
+        headStyle.normal.textColor = ArcticUI.GridCyan;
         GUILayout.Label("KONTROLLER", headStyle);
         GUILayout.Space(10);
         bodyStyle.normal.textColor = Color.white;
@@ -183,14 +215,14 @@ public class GameMenu : MonoBehaviour
             "Hurdaya 1 kare yaklaşınca otomatik toplanır; 15 sn sonra kaybolur.",
             bodyStyle);
         GUILayout.Space(16);
-        if (Btn("Geri")) screen = backTarget;
+        if (Btn("Geri")) Back();
         GUILayout.FlexibleSpace();
     }
 
     void DrawAudio()
     {
         GUILayout.FlexibleSpace();
-        headStyle.normal.textColor = new Color(0.4f, 0.85f, 1f);
+        headStyle.normal.textColor = ArcticUI.GridCyan;
         GUILayout.Label("SES AYARLARI", headStyle);
         GUILayout.Space(16);
         bodyStyle.normal.textColor = Color.white;
@@ -205,18 +237,18 @@ public class GameMenu : MonoBehaviour
         }
 
         GUILayout.Space(24);
-        if (Btn("Geri")) { PlayerPrefs.Save(); screen = backTarget; }
+        if (Btn("Geri")) Back();
         GUILayout.FlexibleSpace();
     }
 
     void DrawCredits()
     {
-        headStyle.normal.textColor = new Color(0.4f, 0.85f, 1f);
+        headStyle.normal.textColor = ArcticUI.GridCyan;
         GUILayout.Space(10);
         GUILayout.Label("CREDITS", headStyle);
         GUILayout.Space(6);
 
-        creditsScroll = GUILayout.BeginScrollView(creditsScroll, GUILayout.Height(370));
+        creditsScroll = GUILayout.BeginScrollView(creditsScroll, GUILayout.Height(340));
         bodyStyle.normal.textColor = Color.white;
         GUILayout.Label(
             "Tasarım ve Kod: Murat Aydoğan & Kerem Yıldız\n" +
@@ -224,13 +256,13 @@ public class GameMenu : MonoBehaviour
             "3D Modeller: AegisProtocol için Unity'de kodla üretildi.\n" +
             "Savunma kuleleri, buz yaratıkları, mühendis, enerji çekirdeği ve buz kayası.\n\n" +
             "Ses: AegisProtocol için kodla üretilen özgün sesler.\n" +
-            "13 ses efekti, rüzgâr ambiyansı ve atmosferik arka plan müziği\n" +
-            "generate_audio.py ile sentezlendi.",
+            "15 ses efekti, rüzgâr ambiyansı ve üç aşamalı müzik\n" +
+            "özgün seslerden üretildi.",
             bodyStyle);
         GUILayout.EndScrollView();
 
         GUILayout.Space(10);
-        if (Btn("Geri")) screen = backTarget;
+        if (Btn("Geri")) Back();
     }
 
     void EnsureStyles()
@@ -242,6 +274,6 @@ public class GameMenu : MonoBehaviour
         subStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
         headStyle = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
         bodyStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.UpperLeft, wordWrap = true };
-        buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 20, fontStyle = FontStyle.Bold };
+        buttonStyle = ArcticUI.ButtonStyle(19);
     }
 }

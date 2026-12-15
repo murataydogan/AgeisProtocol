@@ -1,19 +1,16 @@
-using UnityEngine;
+﻿using UnityEngine;
 
-// Handles Game Over and Victory screens via OnGUI.
-// Subscribed to GameEconomy events.
 public class GameStateManager : MonoBehaviour
 {
     public static GameStateManager Instance { get; private set; }
-
-    private bool isGameOver = false;
-    private bool isVictory = false;
+    private bool isGameOver;
+    private bool isVictory;
     public bool IsEnded => isGameOver || isVictory;
 
-    private GUIStyle bigTitleStyle;
-    private GUIStyle subStyle;
+    private GameEconomy economy;
+    private GUIStyle titleStyle;
+    private GUIStyle summaryStyle;
     private GUIStyle buttonStyle;
-    private bool stylesInit = false;
 
     void Awake()
     {
@@ -23,140 +20,83 @@ public class GameStateManager : MonoBehaviour
 
     void Start()
     {
-        if (GameEconomy.Instance != null)
-            GameEconomy.Instance.OnGameOver += HandleGameOver;
+        economy = GameEconomy.Instance;
+        if (economy != null) economy.OnGameOver += HandleGameOver;
     }
 
-    public void HandleVictory()
+    public void HandleVictory() => Finish(true);
+    void HandleGameOver() => Finish(false);
+
+    void Finish(bool victory)
     {
         if (IsEnded) return;
-        isVictory = true;
-        AegisAudio.Play("victory", 0.9f, false);
-        if (GameEconomy.Instance != null) GameEconomy.Instance.SaveHighScore();
-    }
-
-    void HandleGameOver()
-    {
-        if (IsEnded) return; // ayni karede birden fazla dusman cekirdegi vurabilir
-        isGameOver = true;
-        AegisAudio.Play("game_over", 0.9f, false);
-        if (GameEconomy.Instance != null) GameEconomy.Instance.SaveHighScore();
-        // Pause the game
+        isVictory = victory;
+        isGameOver = !victory;
+        AegisAudio.Play(victory ? "victory" : "game_over", 0.9f, false);
+        if (economy != null) economy.SaveHighScore();
         Time.timeScale = 0f;
     }
 
     void OnGUI()
     {
-        if (!isGameOver && !isVictory) return;
+        if (!IsEnded) return;
+        EnsureStyles();
+        Matrix4x4 previousMatrix = GUI.matrix;
+        int previousDepth = GUI.depth;
+        GUI.depth = -50;
+        float scale = ArcticUI.Scale(560f, 488f);
+        GUI.matrix = ArcticUI.Matrix(scale);
+        float width = Screen.width / scale;
+        float height = Screen.height / scale;
+        ArcticUI.Fill(new Rect(0f, 0f, width, height), ArcticUI.Alpha(ArcticUI.DeepShadow, 0.64f));
 
-        InitStyles();
+        var panel = new Rect((width - 476f) * 0.5f, (height - 320f) * 0.5f, 476f, 320f);
+        Color accent = isVictory ? ArcticUI.GridCyan : ArcticUI.Gate;
+        ArcticUI.Panel(panel, accent, 0.98f);
+        titleStyle.normal.textColor = accent;
+        GUI.Label(new Rect(panel.x, panel.y + 16f, panel.width, 56f), isVictory ? "ZAFER" : "OYUN BİTTİ", titleStyle);
 
-        // Dim background
-        GUI.color = new Color(0f, 0f, 0f, 0.72f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-
-        float panelW = 520f;
-        float panelH = 400f;
-        float px = (Screen.width - panelW) * 0.5f;
-        float py = (Screen.height - panelH) * 0.5f;
-
-        GUILayout.BeginArea(new Rect(px, py, panelW, panelH));
-        GUILayout.FlexibleSpace();
-
-        if (isGameOver)
+        WaveManager wave = WaveManager.Instance;
+        int waveCount = wave != null ? wave.TotalWaves : 0;
+        int reached = wave != null ? wave.currentWaveIndex : 0;
+        DrawRow(panel, 80f, $"Ulaşılan dalga  {reached}/{waveCount}", ArcticUI.PolarSnow);
+        DrawRow(panel, 113f, $"Toplam skor  {(economy != null ? economy.totalScore : 0)}", ArcticUI.PolarSnow);
+        DrawRow(panel, 146f, $"En yüksek skor  {GameEconomy.HighScore}", ArcticUI.Engineer);
+        if (economy != null)
         {
-            bigTitleStyle.normal.textColor = new Color(1f, 0.2f, 0.2f);
-            GUILayout.Label("OYUN BİTTİ", bigTitleStyle);
-            GUILayout.Space(10);
-            subStyle.normal.textColor = Color.white;
-            GUILayout.Label("Enerji Çekirdeği yok edildi!", subStyle);
-        }
-        else
-        {
-            bigTitleStyle.normal.textColor = new Color(0.3f, 1f, 0.5f);
-            GUILayout.Label("ZAFERİN!", bigTitleStyle);
-            GUILayout.Space(10);
-            subStyle.normal.textColor = Color.white;
-            GUILayout.Label("Tüm 7 dalga başarıyla savunuldu!", subStyle);
+            DrawRow(panel, 181f, $"Çekirdek  {economy.coreHealth}/{economy.maxCoreHealth}   ·   Scrap  {economy.currentScrap}", ArcticUI.PolarSnow);
+            string details = $"Tamamlanan dalga  {economy.lastCommitWave}";
+            if (economy.IsNewHighScore) details += "   ·   Yeni rekor";
+            DrawRow(panel, 210f, details, ArcticUI.Engineer);
         }
 
-        // Final Score
-        GUILayout.Space(14);
-        int finalScore = GameEconomy.Instance != null ? GameEconomy.Instance.totalScore : 0;
-        GUILayout.Label($"Final Skor: {finalScore}", subStyle);
+        if (ArcticUI.Button(new Rect(panel.x + 24f, panel.y + 260f, 205f, 42f),
+                "Yeniden Başlat", buttonStyle, accent, true))
+            GameMenu.Reload(true);
+        if (ArcticUI.Button(new Rect(panel.xMax - 229f, panel.y + 260f, 205f, 42f),
+                "Ana Menü", buttonStyle, ArcticUI.GridCyan))
+            GameMenu.Reload(false);
 
-        subStyle.normal.textColor = new Color(0.75f, 0.85f, 0.95f);
-        GUILayout.Label($"Yüksek Skor: {GameEconomy.HighScore}", subStyle);
-        if (GameEconomy.Instance != null && GameEconomy.Instance.IsNewHighScore)
-        {
-            subStyle.normal.textColor = new Color(1f, 0.85f, 0.2f);
-            GUILayout.Label("YENİ REKOR!", subStyle);
-        }
-        subStyle.normal.textColor = Color.white;
-
-        GUILayout.Space(24);
-
-        GUILayout.BeginHorizontal();
-        GUILayout.FlexibleSpace();
-
-        if (GUILayout.Button("Tekrar Oyna", buttonStyle, GUILayout.Width(160), GUILayout.Height(48)))
-        {
-            Time.timeScale = 1f;
-            GameMenu.skipMenuOnce = true; // tekrar oynada baslangic menusu atlanir
-            UnityEngine.SceneManagement.SceneManager.LoadScene(
-                UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
-        }
-
-        GUILayout.Space(20);
-
-        if (GUILayout.Button("Çıkış", buttonStyle, GUILayout.Width(100), GUILayout.Height(48)))
-        {
-            Application.Quit();
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#endif
-        }
-
-        GUILayout.FlexibleSpace();
-        GUILayout.EndHorizontal();
-
-        GUILayout.FlexibleSpace();
-        GUILayout.EndArea();
+        GUI.matrix = previousMatrix;
+        GUI.depth = previousDepth;
     }
 
-    void InitStyles()
+    void DrawRow(Rect panel, float offset, string content, Color tint)
     {
-        if (stylesInit) return;
-        stylesInit = true;
+        summaryStyle.normal.textColor = tint;
+        GUI.Label(new Rect(panel.x + 14f, panel.y + offset, panel.width - 28f, 29f), content, summaryStyle);
+    }
 
-        bigTitleStyle = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 52,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-
-        subStyle = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 22,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-        subStyle.normal.textColor = Color.white;
-
-        buttonStyle = new GUIStyle(GUI.skin.button)
-        {
-            fontSize = 18,
-            fontStyle = FontStyle.Bold
-        };
+    void EnsureStyles()
+    {
+        if (titleStyle != null) return;
+        titleStyle = ArcticUI.Label(40, TextAnchor.MiddleCenter, true);
+        summaryStyle = ArcticUI.Label(18, TextAnchor.MiddleCenter, true);
+        buttonStyle = ArcticUI.ButtonStyle(17);
     }
 
     void OnDestroy()
     {
-        if (GameEconomy.Instance != null)
-            GameEconomy.Instance.OnGameOver -= HandleGameOver;
-        // Restore time scale in case
-        Time.timeScale = 1f;
+        if (economy != null) economy.OnGameOver -= HandleGameOver;
     }
 }

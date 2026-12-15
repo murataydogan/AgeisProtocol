@@ -10,7 +10,7 @@ public sealed class ArcticGate : MonoBehaviour
     Vector3 rightClosed;
     MaterialPropertyBlock lampProperties;
     float opened;
-    bool opening;
+    public const float Duration = 1.25f;
 
     public void Configure(Transform left, Transform right, Renderer lamps)
     {
@@ -30,23 +30,26 @@ public sealed class ArcticGate : MonoBehaviour
 
     public void SetWarning(bool lit) => warningLamps.enabled = lit;
 
-    public void Open() => opening = true;
+
 
     void Update()
     {
         if (warningLamps.enabled)
         {
             float warningPulse = 0.30f + Mathf.Sin(Time.time * 12f) * 0.20f;
-            float gain = Mathf.Lerp(warningPulse, 0.10f, opened) + (opening ? 0.25f : 0f);
+            float gain = Mathf.Lerp(warningPulse, 0.10f, opened) + (opened > 0f && opened < 1f ? 0.25f : 0f);
             lampProperties.SetVector(LightId, new Vector4(gain, 0f, 0f, 0f));
             warningLamps.SetPropertyBlock(lampProperties);
         }
 
-        if (!opening) return;
-        opened = Mathf.MoveTowards(opened, 1f, Time.deltaTime / 1.25f);
+    }
+
+    public void SetProgress(float progress)
+    {
+        opened = Mathf.Clamp01(progress);
         float travel = Mathf.SmoothStep(0f, 0.48f, opened);
         leftPanel.localPosition = leftClosed - Vector3.forward * travel;
         rightPanel.localPosition = rightClosed + Vector3.forward * travel;
-        if (opened >= 1f) opening = false;
+
     }
 }

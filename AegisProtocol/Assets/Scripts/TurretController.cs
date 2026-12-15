@@ -18,6 +18,16 @@ public class TurretController : MonoBehaviour
     public int upgradeCost = 40;
     public int repairCost = 15;
     private int totalInvestedScrap = 50;
+    public const float SellRefundRate = 0.60f;
+    public int SellRefund => Mathf.RoundToInt(totalInvestedScrap * SellRefundRate);
+
+    public static int BuildCost(TurretType type) => type switch
+    {
+        TurretType.MachineGun => 50,
+        TurretType.SlowTower => 75,
+        TurretType.LaserTurret => 180,
+        _ => 0
+    };
 
     [Header("Combat Stats")]
     public float damage = 10f;
@@ -63,10 +73,10 @@ public class TurretController : MonoBehaviour
 
     void ConfigureStats()
     {
+        baseCost = BuildCost(turretType);
         switch (turretType)
         {
             case TurretType.MachineGun:
-                baseCost = 50;
                 upgradeCost = 40;
                 repairCost = 15;
                 damage = (level == 1) ? 10f : 15f;
@@ -77,7 +87,6 @@ public class TurretController : MonoBehaviour
                 break;
 
             case TurretType.SlowTower:
-                baseCost = 75;
                 upgradeCost = 50;
                 repairCost = 20;
                 damage = 0f;
@@ -89,7 +98,6 @@ public class TurretController : MonoBehaviour
                 break;
 
             case TurretType.LaserTurret:
-                baseCost = 180;
                 upgradeCost = 90;
                 repairCost = 35;
                 damage = (level == 1) ? 65f : 100f;
@@ -103,8 +111,13 @@ public class TurretController : MonoBehaviour
         totalInvestedScrap = (level == 1) ? baseCost : (baseCost + upgradeCost);
     }
 
+    LineRenderer tracer;
+    float hideAt, nextHum;
+    bool charging;
     void Update()
     {
+        if (tracer != null && Time.time >= hideAt) tracer.enabled = false;
+        if (GameMenu.BlocksGameplay) return;
         if (durability != null && durability.IsBroken) return;
 
         // Hedef yokken zamanlayici en fazla bir atis kadar birikir (bosta bekleyen kule salvo atmasin)
@@ -117,6 +130,10 @@ public class TurretController : MonoBehaviour
         else
         {
             AcquireTarget();
+            bool charge = turretType == TurretType.LaserTurret && currentTarget != null &&
+                fireTimer >= fireRate - 0.3f && fireTimer < fireRate;
+            if (charge && !charging) AegisAudio.Play("laser_charge", 0.36f, false);
+            charging = charge;
 
             if (currentTarget != null)
             {
@@ -209,26 +226,35 @@ public class TurretController : MonoBehaviour
         AuraActive = hasEnemies;
         if (hasEnemies && durability != null)
         {
+            if (Time.time >= nextHum)
+            {
+                AegisAudio.Play("slow_hum", 0.3f, false);
+                nextHum = Time.time + 0.68f;
+            }
             durability.Consume(1.0f * Time.deltaTime);
         }
     }
 
     void DrawTracer(Vector3 from, Vector3 to)
     {
-        GameObject lineObj = new GameObject("Tracer");
-        LineRenderer lr = lineObj.AddComponent<LineRenderer>();
-        lr.startWidth = (turretType == TurretType.LaserTurret) ? 0.2f : 0.05f;
-        lr.endWidth = lr.startWidth;
-        lr.positionCount = 2;
-        lr.SetPosition(0, from);
-        lr.SetPosition(1, to);
-
-        Material mat = new Material(Shader.Find("Sprites/Default"));
-        Color tracerColor = (turretType == TurretType.LaserTurret) ? Color.red : Color.yellow;
-        mat.color = tracerColor;
-        lr.material = mat;
-
-        Destroy(lineObj, (turretType == TurretType.LaserTurret) ? 0.15f : 0.05f);
+        if (tracer == null)
+        {
+            // Keep the range ring on the host and reuse a separate child for shots.
+            var beam = new GameObject("Tracer");
+            beam.transform.SetParent(transform, false);
+            tracer = beam.AddComponent<LineRenderer>();
+            tracer.useWorldSpace = true;
+            tracer.sharedMaterial = ArcticBurst.Surface;
+            tracer.positionCount = 2;
+        }
+        bool laser = turretType == TurretType.LaserTurret;
+        tracer.startWidth = tracer.endWidth = laser ? 0.2f : 0.05f;
+        tracer.startColor = tracer.endColor = laser ? Color.red : Color.yellow;
+        tracer.SetPosition(0, from);
+        tracer.SetPosition(1, to);
+        tracer.enabled = true;
+        hideAt = Time.time + (laser ? 0.15f : 0.05f);
+        ArcticBurst.Emit(from, tracer.startColor, 3);
     }
 
     public bool UpgradeToLevel2()
@@ -251,7 +277,7 @@ public class TurretController : MonoBehaviour
     public int SellTurret()
     {
         // 60% of total invested scrap returned regardless of durability
-        int refundAmount = Mathf.RoundToInt(totalInvestedScrap * 0.60f);
+        int refundAmount = SellRefund;
         if (GameEconomy.Instance != null)
         {
             GameEconomy.Instance.AddScrap(refundAmount);
@@ -269,6 +295,7 @@ public class TurretController : MonoBehaviour
         if (GameEconomy.Instance != null && GameEconomy.Instance.SpendScrap(repairCost))
         {
             durability.RepairFull();
+            ArcticBurst.Emit(transform.position + Vector3.up * 0.5f, Color.yellow, 9);
             AegisAudio.Play("repair", 0.7f, false);
             return true;
         }

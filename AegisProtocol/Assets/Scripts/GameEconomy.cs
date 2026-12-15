@@ -87,8 +87,9 @@ public class GameEconomy : MonoBehaviour
 
     public void CommitWaveScore(int wave = 0)
     {
+        if (wave > 0 && wave <= lastCommitWave) return;
         lastWaveCommit = wavePendingScore;
-        lastCommitWave = wave;
+        if (wave > 0) lastCommitWave = wave;
         commitCounter++;
         AegisAudio.Play("wave_done", 0.8f, false);
 

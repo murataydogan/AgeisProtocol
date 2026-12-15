@@ -4,6 +4,11 @@ using UnityEngine;
 // It will auto-create all required managers and the Engineer on Play.
 public class GameBootstrap : MonoBehaviour
 {
+    const float ReferenceAspect = 16f / 9f;
+    const float ReferenceFieldOfView = 49f;
+    Camera gameCamera;
+    float lastCameraAspect;
+
     void Awake()
     {
         SpawnManager<GameMenu>("GameMenu"); // once: timeScale ve menu durumunu belirler
@@ -56,18 +61,28 @@ public class GameBootstrap : MonoBehaviour
         }
     }
 
-    static void SetupCamera()
+    void SetupCamera()
     {
-        Camera cam = Camera.main;
+        Camera cam = gameCamera = Camera.main;
         if (cam == null) return;
 
         // Isometric-style top-down view covering full 16x10 grid
         // Izgara + portal + cekirdek ust HUD ile alt hotbar arasina sigar (16:9 icin hesaplandi)
-        cam.fieldOfView = 45f;
+        UpdateCameraFraming();
         cam.transform.position = new Vector3(8f, 12.5f, -3f);
         cam.transform.rotation = Quaternion.Euler(62f, 0f, 0f);
         cam.clearFlags = CameraClearFlags.SolidColor;
         cam.backgroundColor = new Color32(11, 25, 44, 255);
+    }
+
+    void LateUpdate() => UpdateCameraFraming();
+
+    void UpdateCameraFraming()
+    {
+        if (gameCamera == null || Mathf.Approximately(lastCameraAspect, gameCamera.aspect)) return;
+        lastCameraAspect = gameCamera.aspect;
+        float horizontal = Camera.VerticalToHorizontalFieldOfView(ReferenceFieldOfView, ReferenceAspect);
+        gameCamera.fieldOfView = Camera.HorizontalToVerticalFieldOfView(horizontal, Mathf.Min(lastCameraAspect, ReferenceAspect));
     }
 
     static void SetupLighting()

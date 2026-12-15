@@ -18,6 +18,7 @@ public class EngineerController : MonoBehaviour
     [Header("Repair Progress")]
     public float repairHoldTimeRequired = 1.5f; // Hold R for 1.5s
     private float currentRepairHoldTimer = 0f;
+    public TurretController InteractionTarget { get; private set; }
     public float RepairProgress => repairHoldTimeRequired > 0f ? currentRepairHoldTimer / repairHoldTimeRequired : 0f;
 
     private void Awake()
@@ -28,13 +29,15 @@ public class EngineerController : MonoBehaviour
 
     private void Start()
     {
-        transform.position = new Vector3(startGridPos.x + 0.5f, 0.5f, startGridPos.y + 0.5f);
+        var layout = GridManager.Instance.Layout;
+        startGridPos = layout.engineerStart.ToVector2Int();
+        transform.position = layout.World(layout.engineerStart, 0.5f);
         ModelLibrary.Attach(gameObject, "engineer");
     }
 
     private void Update()
     {
-        if (GameMenu.IsMenuOpen) return;
+        if (GameMenu.BlocksGameplay) return;
         HandleMovement();
         HandleTurretInteractions();
     }
@@ -61,11 +64,9 @@ public class EngineerController : MonoBehaviour
     private void HandleTurretInteractions()
     {
         TurretController nearbyTurret = GetNearestInteractableTurret();
-        if (nearbyTurret == null)
-        {
-            currentRepairHoldTimer = 0f;
-            return;
-        }
+        if (nearbyTurret == null || nearbyTurret != InteractionTarget) currentRepairHoldTimer = 0f;
+        InteractionTarget = nearbyTurret;
+        if (nearbyTurret == null) return;
 
         // [E] - Upgrade to Level 2
         if (Input.GetKeyDown(KeyCode.E))
@@ -84,23 +85,27 @@ public class EngineerController : MonoBehaviour
 
             int refunded = nearbyTurret.SellTurret();
             Debug.Log($"Turret sold for {refunded} Scrap (60% refund)!");
+            InteractionTarget = null;
+            currentRepairHoldTimer = 0f;
+            return;
         }
 
         // [R] - Repair (Hold for 1.5s)
-        if (Input.GetKey(KeyCode.R))
+        UpdateRepair(nearbyTurret, Input.GetKey(KeyCode.R), Time.deltaTime);
+    }
+
+    void UpdateRepair(TurretController turret, bool holding, float deltaTime)
+    {
+        if (!holding || turret.durability == null || turret.durability.currentDurability >= turret.durability.maxDurability)
         {
-            if (nearbyTurret.durability != null && nearbyTurret.durability.currentDurability < nearbyTurret.durability.maxDurability)
-            {
-                currentRepairHoldTimer += Time.deltaTime;
-                if (currentRepairHoldTimer >= repairHoldTimeRequired)
-                {
-                    nearbyTurret.RepairTurret();
-                    currentRepairHoldTimer = 0f;
-                }
-            }
+            currentRepairHoldTimer = 0f;
+            return;
         }
-        else
+
+        currentRepairHoldTimer += deltaTime;
+        if (currentRepairHoldTimer >= repairHoldTimeRequired)
         {
+            turret.RepairTurret();
             currentRepairHoldTimer = 0f;
         }
     }
@@ -117,7 +122,7 @@ public class EngineerController : MonoBehaviour
             if (tc != null)
             {
                 float d = Vector3.Distance(transform.position, tc.transform.position);
-                if (d < minDist)
+                if (IsInRangeForTurretInteract(tc.transform.position) && d < minDist)
                 {
                     minDist = d;
                     nearest = tc;
@@ -132,13 +137,13 @@ public class EngineerController : MonoBehaviour
     {
         Vector2 engPos2D = new Vector2(transform.position.x, transform.position.z);
         Vector2 target2D = new Vector2(targetWorldPos.x, targetWorldPos.z);
-        return Vector2.Distance(engPos2D, target2D) <= buildRange + 0.5f;
+        return Vector2.Distance(engPos2D, target2D) <= buildRange;
     }
 
     public bool IsInRangeForTurretInteract(Vector3 turretPos)
     {
         Vector2 engPos2D = new Vector2(transform.position.x, transform.position.z);
         Vector2 turret2D = new Vector2(turretPos.x, turretPos.z);
-        return Vector2.Distance(engPos2D, turret2D) <= turretInteractRange + 0.5f;
+        return Vector2.Distance(engPos2D, turret2D) <= turretInteractRange;
     }
 }

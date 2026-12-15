@@ -4,32 +4,37 @@ public class UIManager : MonoBehaviour
 {
     public static UIManager Instance { get; private set; }
 
-    // Alert system
-    private float alertTimer = 0f;
-    private string alertMessage = "";
+    const float TipDuration = 3.4f;
+    static readonly string[] FirstWaveTips =
+    {
+        "[1] Kule seç. Mühendise yakın, boş bir kareye sol tıkla.",
+        "Scrap toplamak için düşmanların bıraktığı hurdaya yaklaş.",
+        "Hasarlı bir kuleye yaklaş ve tamir için [R] tuşuna basılı tut.",
+        "Yakındaki bir kuleyi Lv.2 yapmak için [E] tuşuna bas."
+    };
 
-    // Cached GUI styles
-    private GUIStyle labelBold;
-    private GUIStyle alertStyle;
-    private GUIStyle popupStyle;
-    private GUIStyle hotbarBtn;
-    private GUIStyle bannerStyle;
-    private GUIStyle coreAlertStyle;
+    static readonly string[] TurretNames = { "Machine Gun", "Slow Tower", "Laser Turret" };
+    static readonly Color[] TurretAccents = { ArcticUI.Engineer, ArcticUI.GridCyan, ArcticUI.Portal };
 
-    // Cekirdek hasar uyarisi
-    private int lastCoreHP = -1;
-    private float coreHitTimer = 0f;
-    private int recentLoss = 0;
-    private float floatTimer = 0f;
-    private int floatDmg = 0;
-    private bool stylesReady = false;
-
-    // Skor sayimi (count-up) ve "Dalga Tamamlandi" mesaji
-    private float displayScore = 0f;
-    private float countRate = 400f;
-    private int seenCommit = 0;
-    private float bannerTimer = 0f;
-    private string bannerText = "";
+    GameEconomy economy;
+    GUIStyle label;
+    GUIStyle center;
+    GUIStyle emphasis;
+    GUIStyle hotbarButton;
+    float alertTimer;
+    string alertMessage;
+    int lastCoreHP;
+    float coreHitTimer;
+    int recentLoss;
+    float floatTimer;
+    int floatDmg;
+    float displayScore;
+    float countRate = 400f;
+    int seenCommit;
+    float bannerTimer;
+    string bannerText;
+    float tutorialElapsed;
+    int tutorialIndex = -1;
 
     void Awake()
     {
@@ -39,50 +44,57 @@ public class UIManager : MonoBehaviour
 
     void Start()
     {
-        if (GameEconomy.Instance != null)
-        {
-            lastCoreHP = GameEconomy.Instance.coreHealth;
-            GameEconomy.Instance.OnCoreHealthChanged += OnCoreHealthChanged;
-        }
+        economy = GameEconomy.Instance;
+        if (economy == null) return;
+        lastCoreHP = economy.coreHealth;
+        displayScore = economy.totalScore;
+        economy.OnCoreHealthChanged += OnCoreHealthChanged;
     }
 
     void OnDestroy()
     {
-        if (GameEconomy.Instance != null)
-            GameEconomy.Instance.OnCoreHealthChanged -= OnCoreHealthChanged;
+        if (economy != null) economy.OnCoreHealthChanged -= OnCoreHealthChanged;
     }
 
     void OnCoreHealthChanged(int hp)
     {
-        int dmg = lastCoreHP - hp;
+        int damage = lastCoreHP - hp;
         lastCoreHP = hp;
-        if (dmg <= 0) return;
+        if (damage <= 0) return;
 
-        // Saldiri suruyorsa kayip toplanir, yeni saldiri serisinde sifirdan baslar
-        recentLoss = coreHitTimer > 0f ? recentLoss + dmg : dmg;
+        recentLoss = coreHitTimer > 0f ? recentLoss + damage : damage;
         coreHitTimer = 1.5f;
-        floatDmg = dmg;
+        floatDmg = damage;
         floatTimer = 1f;
     }
 
     void Update()
     {
-        if (coreHitTimer > 0f) coreHitTimer -= Time.deltaTime;
-        if (floatTimer > 0f) floatTimer -= Time.deltaTime;
+        float delta = GameMenu.IsMenuOpen ? 0f : Time.unscaledDeltaTime;
+        coreHitTimer = Mathf.Max(0f, coreHitTimer - delta);
+        floatTimer = Mathf.Max(0f, floatTimer - delta);
+        alertTimer = Mathf.Max(0f, alertTimer - Time.deltaTime);
+        bannerTimer = Mathf.Max(0f, bannerTimer - delta);
 
-        GameEconomy eco = GameEconomy.Instance;
-        if (eco == null) return;
-
-        if (eco.commitCounter != seenCommit)
+        if (economy != null)
         {
-            seenCommit = eco.commitCounter;
-            countRate = Mathf.Max(150f, eco.lastWaveCommit / 1.5f); // ~1,5 sn'de sayar
-            bannerText = $"DALGA {eco.lastCommitWave} TAMAMLANDI  +{eco.lastWaveCommit}";
-            bannerTimer = 3f;
+            if (economy.commitCounter != seenCommit)
+            {
+                seenCommit = economy.commitCounter;
+                countRate = Mathf.Max(150f, (economy.totalScore - displayScore) / 1.5f);
+                bannerText = $"Dalga {economy.lastCommitWave} Tamamlandı  +{economy.lastWaveCommit}";
+                bannerTimer = 3f;
+            }
+            displayScore = Mathf.MoveTowards(displayScore, economy.totalScore, countRate * delta);
         }
 
-        displayScore = Mathf.MoveTowards(displayScore, eco.totalScore, countRate * Time.deltaTime);
-        if (bannerTimer > 0f) bannerTimer -= Time.deltaTime;
+        tutorialIndex = -1;
+        if (!GameMenu.BlocksGameplay && WaveManager.Instance != null && WaveManager.Instance.currentWaveIndex == 1
+            && tutorialElapsed < FirstWaveTips.Length * TipDuration)
+        {
+            tutorialIndex = Mathf.FloorToInt(tutorialElapsed / TipDuration);
+            tutorialElapsed += Time.deltaTime;
+        }
     }
 
     public void ShowWarningAlert(string message, float duration = 4f)
@@ -91,299 +103,201 @@ public class UIManager : MonoBehaviour
         alertTimer = duration;
     }
 
-    // Arayuz dikdortgenleri (OnGUI koordinati, ust-sol orijin); fare bunlarin ustundeyse oyun alanina tiklanmaz
-    private Rect hudRect, hotbarRect, popupRect;
+    static float HudScale => ArcticUI.Scale(800f, 500f);
+    static Rect TopBar(float width) => new Rect((width - 704f) * 0.5f, 7f, 704f, 51f);
+    static Rect Hotbar(float width, float height) => new Rect((width - 728f) * 0.5f, height - 76f, 728f, 68f);
+
+    static Rect InteractionPanel(float width, float height, TurretController turret)
+    {
+        Camera camera = Camera.main;
+        if (turret == null || camera == null) return Rect.zero;
+        Vector3 point = camera.WorldToScreenPoint(turret.transform.position + Vector3.up * 1.8f);
+        if (point.z <= 0f) return Rect.zero;
+        float scale = HudScale;
+        float x = Mathf.Clamp(point.x / scale - 128f, 6f, width - 262f);
+        float y = Mathf.Clamp(height - point.y / scale - 150f, 98f, height - 253f);
+        return new Rect(x, y, 256f, 132f);
+    }
 
     public bool IsPointerOverUI(Vector3 mousePos)
     {
-        Vector2 p = new Vector2(mousePos.x, Screen.height - mousePos.y);
-        return hudRect.Contains(p) || hotbarRect.Contains(p) || popupRect.Contains(p);
+        if (GameMenu.BlocksGameplay) return true;
+        float scale = HudScale;
+        float width = Screen.width / scale;
+        float height = Screen.height / scale;
+        var p = new Vector2(mousePos.x / scale, height - mousePos.y / scale);
+        TurretController target = EngineerController.Instance != null ? EngineerController.Instance.InteractionTarget : null;
+        return TopBar(width).Contains(p) || Hotbar(width, height).Contains(p)
+            || InteractionPanel(width, height, target).Contains(p)
+            || (tutorialIndex >= 0 && TutorialPanel(width, height).Contains(p));
     }
 
-    // ─── OnGUI ──────────────────────────────────────────────────
     void OnGUI()
     {
-        popupRect = Rect.zero;
+        if (GameMenu.IsMenuOpen || economy == null) return;
         EnsureStyles();
-
-        bool prevEnabled = GUI.enabled;
-        GUI.enabled = !GameMenu.IsMenuOpen; // menu aciksa HUD butonlari tiklanmaz
-        DrawTopHUD();
-        DrawBottomHotbar();
-        DrawTurretInteractPopup();
-        DrawAlert();
-        DrawWaveBanner();
-        DrawCoreAlert();
-        GUI.enabled = prevEnabled;
-    }
-
-    // ─── 1. TOP HUD ─────────────────────────────────────────────
-    void DrawTopHUD()
-    {
-        int scrap = GameEconomy.Instance != null ? GameEconomy.Instance.currentScrap : 0;
-        int coreHP = GameEconomy.Instance != null ? GameEconomy.Instance.coreHealth : 100;
-        int score = Mathf.RoundToInt(displayScore);
-        int pending = GameEconomy.Instance != null ? GameEconomy.Instance.wavePendingScore : 0;
-        int wave = WaveManager.Instance != null ? WaveManager.Instance.currentWaveIndex : 1;
-        bool prep = WaveManager.Instance != null && WaveManager.Instance.isPrepPhase;
-        float prepLeft = WaveManager.Instance != null ? WaveManager.Instance.prepTimer : 0f;
-
-        hudRect = new Rect(8, 8, Screen.width - 16, 52);
-        GUI.Box(hudRect, GUIContent.none);
-        GUILayout.BeginArea(new Rect(18, 14, Screen.width - 36, 42));
-        GUILayout.BeginHorizontal();
-
-        // Scrap
-        labelBold.normal.textColor = new Color(1f, 0.85f, 0.2f);
-        GUILayout.Label($"HURDA: {scrap}", labelBold, GUILayout.Width(160));
-
-        // Core HP — goes red when low
-        labelBold.normal.textColor = coreHP > 30 ? new Color(0.3f, 1f, 0.45f) : Color.red;
-        if (coreHitTimer > 0f && Mathf.PingPong(Time.time * 6f, 1f) > 0.5f)
-            labelBold.normal.textColor = Color.white; // hasar alirken cubuk yanip soner
-        GUILayout.Label($"ÇEKIRDEK: {coreHP}/100", labelBold, GUILayout.Width(190));
-
-        // Wave + prep countdown
-        labelBold.normal.textColor = Color.cyan;
-        string waveText = prep
-            ? $"DALGA: {wave}/7   Hazirlik: {Mathf.CeilToInt(prepLeft)}s  [SPACE: Basla]"
-            : $"DALGA: {wave}/7   SAVAS SURUYOR!";
-        GUILayout.Label(waveText, labelBold, GUILayout.Width(400));
-
-        // Score
-        labelBold.normal.textColor = Color.white;
-        string scoreText = pending > 0 ? $"SKOR: {score} (+{pending})" : $"SKOR: {score}";
-        GUILayout.Label(scoreText, labelBold);
-
-        GUILayout.EndHorizontal();
-        GUILayout.EndArea();
-    }
-
-    // ─── 2. BOTTOM HOTBAR ───────────────────────────────────────
-    void DrawBottomHotbar()
-    {
-        float barW = 740f;
-        float barH = 68f;
-        float bx = (Screen.width - barW) * 0.5f;
-        float by = Screen.height - barH - 12f;
-
-        hotbarRect = new Rect(bx, by, barW, barH);
-        GUI.Box(hotbarRect, GUIContent.none);
-        GUILayout.BeginArea(new Rect(bx + 8, by + 8, barW - 16, barH - 16));
-        GUILayout.BeginHorizontal();
-
-        DrawTurretBtn("[1] Machine Gun\n50 Hurda", TurretType.MachineGun);
-        DrawTurretBtn("[2] Slow Tower\n75 Hurda", TurretType.SlowTower);
-        DrawTurretBtn("[3] Laser Turret\n180 Hurda", TurretType.LaserTurret);
-
-        GUILayout.Space(16);
-
-        GUILayout.BeginVertical();
-        labelBold.normal.textColor = new Color(0.85f, 0.85f, 0.85f);
-        GUILayout.Label("[R] Tamir (1.5s)  |  [E] Lv.2 Yukselme  |  [X] Sat (%60 iade)", labelBold);
-        GUILayout.Label("Sag Tik: Secimi Iptal  |  Sol Tik: Kule Dik  |  Max Mesafe: 2 Hucre", labelBold);
-        GUILayout.EndVertical();
-
-        GUILayout.EndHorizontal();
-        GUILayout.EndArea();
-    }
-
-    void DrawTurretBtn(string label, TurretType type)
-    {
-        bool selected = BuildingManager.Instance != null && BuildingManager.Instance.selectedTurretType == type;
-        bool canAfford = GameEconomy.Instance != null && GameEconomy.Instance.CanAfford(GetCost(type));
-
-        Color prev = GUI.backgroundColor;
-        GUI.backgroundColor = selected ? Color.cyan :
-                              !canAfford ? new Color(0.4f, 0.4f, 0.4f) : Color.white;
-
-        if (GUILayout.Button(label, hotbarBtn, GUILayout.Width(136), GUILayout.Height(48)))
+        Matrix4x4 previousMatrix = GUI.matrix;
+        int previousDepth = GUI.depth;
+        GUI.depth = 0;
+        float scale = HudScale;
+        float width = Screen.width / scale;
+        float height = Screen.height / scale;
+        GUI.matrix = ArcticUI.Matrix(scale);
+        DrawCoreFeedback(width, height, scale);
+        DrawTopHUD(TopBar(width));
+        if (GameStateManager.Instance == null || !GameStateManager.Instance.IsEnded)
         {
-            if (BuildingManager.Instance != null)
+            var engineer = EngineerController.Instance;
+            TurretController turret = engineer != null ? engineer.InteractionTarget : null;
+            DrawBottomHotbar(Hotbar(width, height), turret != null);
+            Rect panel = InteractionPanel(width, height, turret);
+            if (panel.width > 0f) DrawInteractionPanel(panel, engineer, turret);
+            if (tutorialIndex >= 0) DrawTutorial(TutorialPanel(width, height));
+        }
+
+        DrawNotifications(width, height);
+        GUI.matrix = previousMatrix;
+        GUI.depth = previousDepth;
+    }
+
+    void DrawTopHUD(Rect area)
+    {
+        ArcticUI.Panel(area, ArcticUI.GridCyan);
+        WaveManager wave = WaveManager.Instance;
+        int pending = economy.wavePendingScore;
+        Text(new Rect(area.x + 12f, area.y + 5f, 124f, 39f), $"{economy.currentScrap} Scrap", emphasis, ArcticUI.Engineer);
+        Text(new Rect(area.x + 134f, area.y + 6f, 105f, 38f),
+            $"Dalga {wave?.currentWaveIndex ?? 1}/{wave?.TotalWaves ?? 0}", center, ArcticUI.GridCyan);
+        Text(new Rect(area.center.x - 106f, area.y + 2f, 212f, 26f),
+            $"SKOR  {Mathf.RoundToInt(displayScore)}", emphasis, ArcticUI.PolarSnow);
+        Text(new Rect(area.center.x - 74f, area.y + 26f, 148f, 20f), $"+{pending}", center, ArcticUI.GridCyan);
+
+        string phase = wave != null && wave.isPrepPhase ? $"Hazırlık {Mathf.Max(0, Mathf.CeilToInt(wave.prepTimer))} sn" : "Dalga aktif";
+        if (GameStateManager.Instance != null && GameStateManager.Instance.IsEnded) phase = "Görev bitti";
+        Text(new Rect(area.xMax - 256f, area.y + 6f, 105f, 38f), phase, center, ArcticUI.PolarSnow);
+        var core = new Rect(area.xMax - 150f, area.y + 4f, 140f, 25f);
+        Text(core, $"Çekirdek {economy.coreHealth}/{economy.maxCoreHealth}", center, ArcticUI.PolarSnow);
+        ArcticUI.Bar(new Rect(core.x, area.y + 33f, core.width, 6f),
+            economy.maxCoreHealth > 0 ? (float)economy.coreHealth / economy.maxCoreHealth : 0f,
+            coreHitTimer > 0f || economy.coreHealth <= economy.maxCoreHealth * 0.3f ? ArcticUI.Gate : ArcticUI.PlasmaCore);
+    }
+
+    void DrawBottomHotbar(Rect area, bool inRange)
+    {
+        ArcticUI.Panel(area, ArcticUI.GridCyan);
+        var building = BuildingManager.Instance;
+        for (int i = 0; i < TurretNames.Length; i++)
+        {
+            var type = (TurretType)i;
+            int cost = TurretController.BuildCost(type);
+            bool affordable = economy.CanAfford(cost);
+            bool selected = building != null && building.selectedTurretType == type;
+            var slot = new Rect(area.x + 8f + i * 144f, area.y + 7f, 138f, 54f);
+            string price = affordable ? $"{cost} Scrap" : $"{cost} Scrap · Yetersiz";
+            if (ArcticUI.Button(slot, $"[{i + 1}] {TurretNames[i]}\n{price}", hotbarButton,
+                    affordable ? TurretAccents[i] : ArcticUI.Gate, selected) && building != null)
             {
-                if (selected) BuildingManager.Instance.DeselectTurret();
-                else BuildingManager.Instance.SelectTurret(type);
+                if (selected) building.DeselectTurret();
+                else building.SelectTurret(type);
             }
         }
 
-        GUI.backgroundColor = prev;
+        float x = area.x + 446f;
+        Text(new Rect(x, area.y + 5f, 274f, 20f), "[R] Tamir   [E] Yükselt   [X] Sat", label, ArcticUI.PolarSnow);
+        Text(new Rect(x, area.y + 24f, 274f, 20f), "[Space] Dalgayı erken başlat", label, ArcticUI.GridCyan);
+        Text(new Rect(x, area.y + 43f, 274f, 20f),
+            inRange ? "Sol tık: İnşa   Sağ tık: İptal" : "Etkileşim için bir kuleye yaklaş.", label, ArcticUI.PolarSnow);
     }
 
-    // ─── 3. TURRET INTERACT POPUP ───────────────────────────────
-    void DrawTurretInteractPopup()
+    void DrawInteractionPanel(Rect area, EngineerController engineer, TurretController turret)
     {
-        if (EngineerController.Instance == null) return;
+        ArcticUI.Panel(area, ArcticUI.GridCyan);
+        var durability = turret.durability;
+        float durabilityRatio = durability != null && durability.maxDurability > 0f
+            ? durability.currentDurability / durability.maxDurability : 0f;
+        float x = area.x + 10f;
+        float width = area.width - 20f;
+        Text(new Rect(x, area.y + 5f, width, 21f), $"{TurretNames[(int)turret.turretType]}  Lv.{turret.level}", center, ArcticUI.GridCyan);
+        Text(new Rect(x, area.y + 26f, width, 18f),
+            $"Dayanıklılık  {durabilityRatio:P0}", label, ArcticUI.PolarSnow);
+        ArcticUI.Bar(new Rect(x, area.y + 46f, width, 5f), durabilityRatio,
+            durabilityRatio < 0.3f ? ArcticUI.Gate : ArcticUI.GridCyan);
+        Text(new Rect(x, area.y + 55f, width, 18f),
+            $"[R] Tamir · {turret.repairCost} Scrap · {engineer.repairHoldTimeRequired:0.0} sn", label,
+            economy.CanAfford(turret.repairCost) ? ArcticUI.PolarSnow : ArcticUI.Gate);
+        Text(new Rect(x, area.y + 73f, width, 18f),
+            turret.level < 2 ? $"[E] Yükselt · {turret.upgradeCost} Scrap" : "Lv.2 · En yüksek seviye", label,
+            turret.level < 2 && !economy.CanAfford(turret.upgradeCost) ? ArcticUI.Gate : ArcticUI.PolarSnow);
+        Text(new Rect(x, area.y + 91f, width, 18f), $"[X] Sat · +{turret.SellRefund} Scrap (%{TurretController.SellRefundRate * 100f:0})",
+            label, ArcticUI.Engineer);
+        if (engineer.RepairProgress > 0f)
+            ArcticUI.Bar(new Rect(x, area.y + 115f, width, 6f), engineer.RepairProgress, ArcticUI.Engineer);
+    }
 
-        TurretController tc = EngineerController.Instance.GetNearestInteractableTurret();
-        if (tc == null) return;
+    static Rect TutorialPanel(float width, float height) => new Rect((width - 520f) * 0.5f, height - 109f, 520f, 28f);
 
-        // Convert turret world position to screen position
-        Vector3 screenPos = Camera.main != null
-            ? Camera.main.WorldToScreenPoint(tc.transform.position + Vector3.up * 1.8f)
-            : Vector3.zero;
+    void DrawTutorial(Rect area)
+    {
+        ArcticUI.Panel(area, ArcticUI.Engineer, 0.87f);
+        Text(area, FirstWaveTips[tutorialIndex], center, ArcticUI.PolarSnow);
+    }
 
-        if (screenPos.z < 0) return; // behind camera
-
-        float popW = 280f;
-        float popH = 125f;
-        float px = screenPos.x - popW * 0.5f;
-        float py = Screen.height - screenPos.y - popH * 0.5f;
-
-        px = Mathf.Clamp(px, 4f, Screen.width - popW - 4f);
-        py = Mathf.Clamp(py, 4f, Screen.height - popH - 4f);
-
-        popupRect = new Rect(px, py, popW, popH);
-        GUI.Box(popupRect, GUIContent.none, popupStyle);
-
-        GUILayout.BeginArea(new Rect(px + 10, py + 8, popW - 20, popH - 16));
-
-        labelBold.normal.textColor = Color.cyan;
-        labelBold.alignment = TextAnchor.MiddleCenter;
-        GUILayout.Label($"{tc.turretType}  Lv.{tc.level}", labelBold);
-
-        labelBold.normal.textColor = Color.white;
-        float dur = tc.durability != null ? tc.durability.currentDurability : 100f;
-        float maxDur = tc.durability != null ? tc.durability.maxDurability : 100f;
-        GUILayout.Label($"Dayaniklilik: {dur:0}/{maxDur:0}", labelBold);
-
-        labelBold.alignment = TextAnchor.MiddleLeft;
-        GUILayout.Space(2);
-
-        if (tc.durability != null && tc.durability.currentDurability < tc.durability.maxDurability)
-            GUILayout.Label($"[R] Tamir  ({tc.repairCost} Hurda) — Basili tut", labelBold);
-
-        if (tc.level < 2)
-            GUILayout.Label($"[E] Lv.2 Yukselme  ({tc.upgradeCost} Hurda)", labelBold);
-
-        int sellValue = Mathf.RoundToInt((tc.baseCost + (tc.level > 1 ? tc.upgradeCost : 0)) * 0.6f);
-        GUILayout.Label($"[X] Sat  (%60 = {sellValue} Hurda)", labelBold);
-
-        GUILayout.EndArea();
-
-        // Repair progress bar (shown when [R] is held)
-        float repairProg = EngineerController.Instance.RepairProgress;
-        if (repairProg > 0.01f)
+    void DrawNotifications(float width, float height)
+    {
+        if (bannerTimer > 0f)
         {
-            float barW = popW - 20f;
-            float barH = 12f;
-            float barX = px + 10f;
-            float barY = py + popH - 20f;
-
-            GUI.Box(new Rect(barX, barY, barW, barH), GUIContent.none);
-            Color prev = GUI.color;
-            GUI.color = new Color(0.3f, 1f, 0.5f);
-            GUI.DrawTexture(new Rect(barX, barY, barW * repairProg, barH), Texture2D.whiteTexture);
-            GUI.color = prev;
+            var area = new Rect((width - 350f) * 0.5f, height - 147f, 350f, 32f);
+            float fade = Mathf.Clamp01(bannerTimer / 0.8f);
+            ArcticUI.Fill(area, ArcticUI.Alpha(ArcticUI.DeepShadow, 0.85f * fade));
+            Text(area, bannerText, emphasis, ArcticUI.Alpha(ArcticUI.GridCyan, fade));
+        }
+        if (alertTimer > 0f)
+        {
+            var area = new Rect((width - 346f) * 0.5f, coreHitTimer > 0f ? 98f : 65f, 346f, 30f);
+            ArcticUI.Panel(area, ArcticUI.Gate);
+            Text(area, alertMessage, emphasis, ArcticUI.PolarSnow);
         }
     }
 
-    // ─── 4. ALERT BANNER ────────────────────────────────────────
-    void DrawAlert()
+    void DrawCoreFeedback(float width, float height, float scale)
     {
-        if (alertTimer <= 0f) return;
-        alertTimer -= Time.deltaTime;
-
-        if (Mathf.PingPong(Time.time * 7f, 1f) > 0.5f)
-        {
-            GUI.Label(new Rect(0, Screen.height * 0.22f, Screen.width, 70f), alertMessage, alertStyle);
-        }
-    }
-
-    void DrawCoreAlert()
-    {
-        if (GameStateManager.Instance != null && GameStateManager.Instance.IsEnded) return;
-
         if (coreHitTimer > 0f)
         {
-            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 10f);
-            float fade = Mathf.Clamp01(coreHitTimer / 0.5f);
-            float a = (0.25f + 0.25f * pulse) * fade;
-            float th = 36f;
-
-            Color prev = GUI.color;
-            GUI.color = new Color(1f, 0.1f, 0.1f, a);
-            GUI.DrawTexture(new Rect(0, 0, Screen.width, th), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(0, Screen.height - th, Screen.width, th), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(0, 0, th, Screen.height), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(Screen.width - th, 0, th, Screen.height), Texture2D.whiteTexture);
-            GUI.color = prev;
-
-            Color tc = coreAlertStyle.normal.textColor; tc.a = fade;
-            coreAlertStyle.normal.textColor = tc;
-            GUI.Label(new Rect(0, 68f, Screen.width, 44f), $"ÇEKİRDEK SALDIRI ALTINDA!   -{recentLoss} HP", coreAlertStyle);
+            float fade = Mathf.Clamp01(coreHitTimer / 0.45f);
+            Color glow = ArcticUI.Alpha(ArcticUI.Gate, 0.44f * fade);
+            const float edge = 12f;
+            ArcticUI.Fill(new Rect(0f, 0f, width, edge), glow);
+            ArcticUI.Fill(new Rect(0f, height - edge, width, edge), glow);
+            ArcticUI.Fill(new Rect(0f, edge, edge, height - edge * 2f), glow);
+            ArcticUI.Fill(new Rect(width - edge, edge, edge, height - edge * 2f), glow);
+            var area = new Rect((width - 346f) * 0.5f, 63f, 346f, 30f);
+            ArcticUI.Fill(area, ArcticUI.Alpha(ArcticUI.DeepShadow, 0.92f * fade));
+            ArcticUI.Fill(new Rect(area.x, area.y, 2f, area.height), ArcticUI.Alpha(ArcticUI.Gate, fade));
+            Text(area, $"ÇEKİRDEK SALDIRI ALTINDA! -{recentLoss} HP",
+                emphasis, ArcticUI.Alpha(ArcticUI.PolarSnow, fade));
         }
 
-        // Cekirdegin ustunde yukari kayan "-N"
-        if (floatTimer > 0f && Camera.main != null && GridManager.Instance != null && GridManager.Instance.coreTransform != null)
-        {
-            Vector3 sp = Camera.main.WorldToScreenPoint(GridManager.Instance.coreTransform.position + Vector3.up * 1.5f);
-            if (sp.z > 0f)
-            {
-                float rise = (1f - floatTimer) * 50f;
-                Color fc = new Color(1f, 0.25f, 0.25f, Mathf.Clamp01(floatTimer * 1.5f));
-                Color old = bannerStyle.normal.textColor;
-                bannerStyle.normal.textColor = fc;
-                GUI.Label(new Rect(sp.x - 80f, Screen.height - sp.y - rise - 20f, 160f, 40f), $"-{floatDmg}", bannerStyle);
-                bannerStyle.normal.textColor = old;
-            }
-        }
+        Camera camera = Camera.main;
+        Transform core = GridManager.Instance != null ? GridManager.Instance.coreTransform : null;
+        if (floatTimer <= 0f || camera == null || core == null) return;
+        Vector3 point = camera.WorldToScreenPoint(core.position + Vector3.up * 1.5f);
+        if (point.z <= 0f) return;
+        var damageLabel = new Rect(point.x / scale - 55f, height - point.y / scale - (1f - floatTimer) * 48f, 110f, 28f);
+        Text(damageLabel, $"-{floatDmg}", emphasis, ArcticUI.Alpha(ArcticUI.Gate, Mathf.Clamp01(floatTimer * 1.5f)));
     }
 
-    void DrawWaveBanner()
+    static void Text(Rect area, string text, GUIStyle style, Color tint)
     {
-        if (bannerTimer <= 0f) return;
-        float a = Mathf.Clamp01(bannerTimer / 0.8f); // son 0,8 sn'de solar
-        Color c = bannerStyle.normal.textColor; c.a = a; bannerStyle.normal.textColor = c;
-        GUI.Label(new Rect(0, Screen.height * 0.32f, Screen.width, 60f), bannerText, bannerStyle);
+        style.normal.textColor = tint;
+        GUI.Label(area, text, style);
     }
-
-    // ─── Helpers ────────────────────────────────────────────────
-    int GetCost(TurretType t) => t == TurretType.MachineGun ? 50 : t == TurretType.SlowTower ? 75 : 180;
 
     void EnsureStyles()
     {
-        if (stylesReady) return;
-        stylesReady = true;
-
-        labelBold = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 15,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleLeft
-        };
-        labelBold.normal.textColor = Color.white;
-
-        alertStyle = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 36,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-        alertStyle.normal.textColor = Color.red;
-
-        bannerStyle = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 32,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-        bannerStyle.normal.textColor = new Color(0.3f, 1f, 0.5f);
-
-        coreAlertStyle = new GUIStyle(GUI.skin.label)
-        {
-            fontSize = 28,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
-        coreAlertStyle.normal.textColor = new Color(1f, 0.2f, 0.2f);
-
-        popupStyle = new GUIStyle(GUI.skin.box);
-
-        hotbarBtn = new GUIStyle(GUI.skin.button)
-        {
-            fontSize = 13,
-            fontStyle = FontStyle.Bold,
-            alignment = TextAnchor.MiddleCenter
-        };
+        if (label != null) return;
+        label = ArcticUI.Label(13, TextAnchor.MiddleLeft);
+        center = ArcticUI.Label(13, TextAnchor.MiddleCenter, true);
+        emphasis = ArcticUI.Label(16, TextAnchor.MiddleCenter, true);
+        hotbarButton = ArcticUI.ButtonStyle(13);
     }
 }

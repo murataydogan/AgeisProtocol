@@ -6,6 +6,8 @@ public class TurretHealthBar : MonoBehaviour
     private GameObject barBackground;
     private GameObject barFill;
     private Renderer fillRenderer;
+    private Material backgroundMaterial;
+    private static readonly Color BackgroundColor = new Color(0.1f, 0.1f, 0.1f, 0.8f);
 
     void Start()
     {
@@ -33,8 +35,8 @@ public class TurretHealthBar : MonoBehaviour
         Renderer bgRend = barBackground.GetComponent<Renderer>();
         if (bgRend != null)
         {
-            bgRend.material = new Material(Shader.Find("Sprites/Default"));
-            bgRend.material.color = new Color(0.1f, 0.1f, 0.1f, 0.8f);
+            backgroundMaterial = new Material(Shader.Find("Sprites/Default")) { color = BackgroundColor };
+            bgRend.sharedMaterial = backgroundMaterial;
         }
 
         // Fill bar (Green -> Yellow -> Red)
@@ -64,12 +66,15 @@ public class TurretHealthBar : MonoBehaviour
         }
 
         // Blinking red when below 30% durability
-        if (durability != null && durability.currentDurability / durability.maxDurability <= 0.30f)
+        if (durability != null && durability.maxDurability > 0f &&
+            durability.currentDurability / durability.maxDurability < 0.30f)
         {
             if (fillRenderer != null)
             {
                 bool blink = Mathf.PingPong(Time.time * 6f, 1f) > 0.5f;
                 fillRenderer.material.color = blink ? Color.red : new Color(0.4f, 0f, 0f);
+                if (backgroundMaterial != null)
+                    backgroundMaterial.color = blink ? new Color(0.47f, 0.05f, 0.05f, 0.8f) : BackgroundColor;
             }
         }
     }
@@ -78,7 +83,8 @@ public class TurretHealthBar : MonoBehaviour
     {
         if (barFill == null || fillRenderer == null) return;
 
-        float ratio = Mathf.Clamp01(current / max);
+        float ratio = max > 0f ? Mathf.Clamp01(current / max) : 0f;
+        if (ratio >= 0.3f && backgroundMaterial != null) backgroundMaterial.color = BackgroundColor;
         barFill.transform.localScale = new Vector3(ratio, 1f, 1f);
         barFill.transform.localPosition = new Vector3((ratio - 1f) * 0.5f, 0f, -0.01f);
 
@@ -86,7 +92,7 @@ public class TurretHealthBar : MonoBehaviour
         {
             fillRenderer.material.color = Color.green;
         }
-        else if (ratio > 0.3f)
+        else if (ratio >= 0.3f)
         {
             fillRenderer.material.color = Color.yellow;
         }
@@ -98,5 +104,6 @@ public class TurretHealthBar : MonoBehaviour
         {
             durability.OnDurabilityChanged -= UpdateBar;
         }
+        if (backgroundMaterial != null) Destroy(backgroundMaterial);
     }
 }

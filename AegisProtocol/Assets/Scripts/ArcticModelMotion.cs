@@ -161,6 +161,13 @@ public sealed class ArcticModelMotion : MonoBehaviour
                 break;
         }
 
+        if (engineer != null && engineer.RepairProgress > 0f)
+        {
+            angles.x += 18f + 5f * Mathf.Sin(time * 18f);
+            stride = Mathf.Sin(time * 18f);
+        }
+        if (enemy != null && enemy.Attacking)
+            angles.x += Mathf.Pow(Mathf.Max(0f, Mathf.Sin(time * 2f * Mathf.PI)), 4f) * 19f;
         if (model != Model.Engineer) stride = 0f;
         transform.localPosition = restPosition + Vector3.up * bob;
         transform.localRotation = restRotation * Quaternion.Euler(angles);

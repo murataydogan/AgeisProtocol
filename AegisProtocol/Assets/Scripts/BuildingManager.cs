@@ -19,7 +19,7 @@ public class BuildingManager : MonoBehaviour
 
     void Update()
     {
-        if (GameMenu.IsMenuOpen) return;
+        if (GameMenu.BlocksGameplay) return;
         HandleKeyboardSelection();
         HandleMouseRaycast();
         HandlePlacementAndCancel();
@@ -128,7 +128,7 @@ public class BuildingManager : MonoBehaviour
             return;
         }
 
-        int cost = GetTurretCost(type);
+        int cost = TurretController.BuildCost(type);
         if (GameEconomy.Instance == null || !GameEconomy.Instance.SpendScrap(cost))
         {
             Debug.LogWarning($"Not enough Scrap! Needed: {cost}");
@@ -182,15 +182,7 @@ public class BuildingManager : MonoBehaviour
 
     // ─── Helpers ───────────────────────────────────────────────
     bool CanAfford(TurretType type) =>
-        GameEconomy.Instance != null && GameEconomy.Instance.CanAfford(GetTurretCost(type));
-
-    int GetTurretCost(TurretType type) => type switch
-    {
-        TurretType.MachineGun => 50,
-        TurretType.SlowTower => 75,
-        TurretType.LaserTurret => 180,
-        _ => 0
-    };
+        GameEconomy.Instance != null && GameEconomy.Instance.CanAfford(TurretController.BuildCost(type));
 
     Color GetTurretColor(TurretType type) => type switch
     {

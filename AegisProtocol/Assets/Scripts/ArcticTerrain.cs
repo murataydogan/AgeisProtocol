@@ -110,7 +110,7 @@ public sealed class ArcticTerrain : MonoBehaviour
             if (hovered == cell && color == hoverColor) return;
             hovered = cell;
             hoverColor = color;
-            properties.SetVector(Hover, new Vector4(cell.gridX, cell.gridY, 1f, 0f));
+            properties.SetVector(Hover, new Vector4(cell.gridX, Mathf.Floor(cell.transform.position.z), 1f, 0f));
             properties.SetColor(HoverTint, color);
         }
         else

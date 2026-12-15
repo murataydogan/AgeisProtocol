@@ -28,6 +28,7 @@ public class WaveManager : MonoBehaviour
     public bool isWaveActive = false;
 
     private List<WaveConfig> waves = new List<WaveConfig>();
+    public int TotalWaves => waves.Count;
 
     void Awake()
     {
@@ -43,7 +44,7 @@ public class WaveManager : MonoBehaviour
 
     void Update()
     {
-        if (GameMenu.IsMenuOpen) return;
+        if (GameMenu.BlocksGameplay) return;
 
         // Space key to skip prep phase early (GDD rule)
         if (isPrepPhase && Input.GetKeyDown(KeyCode.Space))
@@ -85,7 +86,7 @@ public class WaveManager : MonoBehaviour
                 Debug.Log("<color=red>WARNING: 2ND GATE ACTIVE! (Red Gate)</color>");
                 if (GridManager.Instance != null) GridManager.Instance.ActivateRedGate();
                 if (UIManager.Instance != null)
-                    UIManager.Instance.ShowWarningAlert("UYARI: 2. KAPI AKTIF!", 5f);
+                    UIManager.Instance.ShowWarningAlert("UYARI: 2. KAPI AKTİF", 5f);
             }
 
             // --- PREP PHASE ---
@@ -94,10 +95,12 @@ public class WaveManager : MonoBehaviour
 
             while (prepTimer > 0f)
             {
+                if (currentWaveIndex == 5) GridManager.Instance.WarnGate(prepTimer);
                 prepTimer -= Time.deltaTime;
                 yield return null;
             }
 
+            if (currentWaveIndex == 5) GridManager.Instance.FinishGate();
             isPrepPhase = false;
             isWaveActive = true;
             Debug.Log($"<color=cyan>--- WAVE {currentWaveIndex} / 7 STARTED ---</color>");
