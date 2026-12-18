@@ -130,6 +130,7 @@ public class GridManager : MonoBehaviour
 
         SpawnSpecialLandmarks();
         ArcticEnvironment.Create(transform, width, height, portalTransform, redGateTransform, coreTransform);
+        ArcticSurroundings.Create(transform, width, height, portalTransform.position, redGateTransform.position, coreTransform.position);
         BuildWaypoints();
         ApplySpawnProtection();
 

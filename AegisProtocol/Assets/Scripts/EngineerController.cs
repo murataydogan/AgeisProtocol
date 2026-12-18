@@ -51,7 +51,17 @@ public class EngineerController : MonoBehaviour
 
         if (moveDir != Vector3.zero)
         {
-            transform.Translate(moveDir * moveSpeed * Time.deltaTime, Space.World);
+            Vector3 step = moveDir * moveSpeed * Time.deltaTime;
+            Vector3 pos = transform.position;
+
+            // Eksenleri ayri dene: buz kayasina carpinca duvar boyunca kayabilsin
+            Vector3 tryX = new Vector3(pos.x + step.x, pos.y, pos.z);
+            if (!IsBlockedByIce(tryX)) pos = tryX;
+
+            Vector3 tryZ = new Vector3(pos.x, pos.y, pos.z + step.z);
+            if (!IsBlockedByIce(tryZ)) pos = tryZ;
+
+            transform.position = pos;
             transform.forward = moveDir;
         }
 
@@ -59,6 +69,25 @@ public class EngineerController : MonoBehaviour
         clampedPos.x = Mathf.Clamp(clampedPos.x, 0.2f, 15.8f);
         clampedPos.z = Mathf.Clamp(clampedPos.z, 0.2f, 9.8f);
         transform.position = clampedPos;
+    }
+
+    // Karakterin yaricapi (hucre biriminde). Merkez + 4 kose buz kayasi hucresine giriyorsa engelle.
+    private const float bodyRadius = 0.3f;
+
+    private bool IsBlockedByIce(Vector3 p)
+    {
+        if (GridManager.Instance == null) return false;
+
+        for (int ox = -1; ox <= 1; ox += 2)
+        {
+            for (int oz = -1; oz <= 1; oz += 2)
+            {
+                Vector3 corner = new Vector3(p.x + ox * bodyRadius, p.y, p.z + oz * bodyRadius);
+                GridCell cell = GridManager.Instance.GetCellFromWorldPos(corner);
+                if (cell != null && cell.cellType == CellType.IceRock) return true;
+            }
+        }
+        return false;
     }
 
     private void HandleTurretInteractions()

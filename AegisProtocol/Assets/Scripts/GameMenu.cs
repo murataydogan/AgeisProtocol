@@ -164,7 +164,18 @@ public class GameMenu : MonoBehaviour
             subStyle.normal.textColor = ArcticUI.PlasmaCore;
             GUILayout.Label($"Yüksek Skor: {GameEconomy.HighScore}", subStyle);
         }
-        GUILayout.Space(28);
+        GUILayout.Space(12);
+
+        // Oyunun amaci, kazanma ve kaybetme kosullari (odev: amac oyuncuya acikca aktarilmali)
+        var goalStyle = new GUIStyle(bodyStyle) { fontSize = 13, alignment = TextAnchor.UpperCenter };
+        goalStyle.normal.textColor = ArcticUI.PolarSnow;
+        GUILayout.Label(
+            "AMAÇ: Enerji Çekirdeğini 7 dalga boyunca koru.\n" +
+            "Kule kur, tamir et, yükselt; düşen hurdaları topla.\n" +
+            "KAZAN: 7 dalgayı temizle  •  KAYBET: Çekirdek canı 0\n" +
+            "SKOR: Her öldürülen yaratık puan kazandırır.",
+            goalStyle);
+        GUILayout.Space(12);
 
         if (Btn("Oyuna Başla")) queuedScreen = Screen_.None;
         GUILayout.Space(8);

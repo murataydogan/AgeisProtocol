@@ -24,7 +24,7 @@ public class WaveManager : MonoBehaviour
 
     public int currentWaveIndex = 0;
     public bool isPrepPhase = true;
-    public float prepTimer = 15f;
+    public float prepTimer = 20f;
     public bool isWaveActive = false;
 
     private List<WaveConfig> waves = new List<WaveConfig>();
@@ -57,20 +57,20 @@ public class WaveManager : MonoBehaviour
     void SetupWaveConfigs()
     {
         // GDD Wave Table
-        // Wave 1: A(10/0/0), Prep 15s, Spawn 1.8s
-        // Wave 2: A(16/2/0), Prep 25s, Spawn 1.5s
-        // Wave 3: A(22/6/0), Prep 25s, Spawn 1.4s
-        // Wave 4: A(28/12/2), Prep 25s, Spawn 1.3s
-        // Wave 5: A(24/10/3), B(24/10/2), Prep 25s, Spawn 1.3s
-        // Wave 6: A(30/14/5), B(30/12/4), Prep 25s, Spawn 1.2s
-        // Wave 7: A(40/20/9), B(36/20/8), Prep 25s, Spawn 1.1s
-        waves.Add(new WaveConfig { waveNumber = 1, prepTime = 15f, spawnInterval = 1.8f, swarmerA = 10, stalkerA = 0, bruteA = 0 });
-        waves.Add(new WaveConfig { waveNumber = 2, prepTime = 25f, spawnInterval = 1.5f, swarmerA = 16, stalkerA = 2, bruteA = 0 });
-        waves.Add(new WaveConfig { waveNumber = 3, prepTime = 25f, spawnInterval = 1.4f, swarmerA = 22, stalkerA = 6, bruteA = 0 });
-        waves.Add(new WaveConfig { waveNumber = 4, prepTime = 25f, spawnInterval = 1.3f, swarmerA = 28, stalkerA = 12, bruteA = 2 });
-        waves.Add(new WaveConfig { waveNumber = 5, prepTime = 25f, spawnInterval = 1.3f, swarmerA = 24, stalkerA = 10, bruteA = 3, swarmerB = 24, stalkerB = 10, bruteB = 2 });
-        waves.Add(new WaveConfig { waveNumber = 6, prepTime = 25f, spawnInterval = 1.2f, swarmerA = 30, stalkerA = 14, bruteA = 5, swarmerB = 30, stalkerB = 12, bruteB = 4 });
-        waves.Add(new WaveConfig { waveNumber = 7, prepTime = 25f, spawnInterval = 1.1f, swarmerA = 40, stalkerA = 20, bruteA = 9, swarmerB = 36, stalkerB = 20, bruteB = 8 });
+        // Wave 1: A(10/0/0), Prep 20s, Spawn 1.8s
+        // Wave 2: A(16/2/0), Prep 45s, Spawn 1.5s
+        // Wave 3: A(22/6/0), Prep 45s, Spawn 1.4s
+        // Wave 4: A(28/12/2), Prep 45s, Spawn 1.3s
+        // Wave 5: A(24/10/3), B(24/10/2), Prep 45s, Spawn 1.3s
+        // Wave 6: A(30/14/5), B(30/12/4), Prep 45s, Spawn 1.2s
+        // Wave 7: A(40/20/9), B(36/20/8), Prep 45s, Spawn 1.1s
+        waves.Add(new WaveConfig { waveNumber = 1, prepTime = 20f, spawnInterval = 1.8f, swarmerA = 10, stalkerA = 0, bruteA = 0 });
+        waves.Add(new WaveConfig { waveNumber = 2, prepTime = 45f, spawnInterval = 1.5f, swarmerA = 16, stalkerA = 2, bruteA = 0 });
+        waves.Add(new WaveConfig { waveNumber = 3, prepTime = 45f, spawnInterval = 1.4f, swarmerA = 22, stalkerA = 6, bruteA = 0 });
+        waves.Add(new WaveConfig { waveNumber = 4, prepTime = 45f, spawnInterval = 1.3f, swarmerA = 28, stalkerA = 12, bruteA = 2 });
+        waves.Add(new WaveConfig { waveNumber = 5, prepTime = 45f, spawnInterval = 1.3f, swarmerA = 24, stalkerA = 10, bruteA = 3, swarmerB = 24, stalkerB = 10, bruteB = 2 });
+        waves.Add(new WaveConfig { waveNumber = 6, prepTime = 45f, spawnInterval = 1.2f, swarmerA = 30, stalkerA = 14, bruteA = 5, swarmerB = 30, stalkerB = 12, bruteB = 4 });
+        waves.Add(new WaveConfig { waveNumber = 7, prepTime = 45f, spawnInterval = 1.1f, swarmerA = 40, stalkerA = 20, bruteA = 9, swarmerB = 36, stalkerB = 20, bruteB = 8 });
     }
 
     IEnumerator GameLoopCoroutine()
